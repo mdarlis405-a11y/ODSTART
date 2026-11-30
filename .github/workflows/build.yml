@@ -1,0 +1,23 @@
+name: Compilar ODSTART
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configurar
+        run: cmake -B build -DCMAKE_BUILD_TYPE=Release
+      - name: Compilar
+        run: cmake --build build --config Release
+      - name: Guardar plugin compilado
+        uses: actions/upload-artifact@v4
+        with:
+          name: ODSTART-${{ matrix.os }}
+          path: build/ODSTART_artefacts
