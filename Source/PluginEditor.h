@@ -1,31 +1,68 @@
 #pragma once
 #include "PluginProcessor.h"
+#include <functional>
 
-// ============ TU TEMA: cambia estos colores y todo el plugin los hereda ============
+// ======================= PALETAS DE COLOR =======================
+struct Palette
+{
+    juce::Colour bg, bgTop, panel, panel2, border, primary, secondary, text, dim, track, body, onText;
+};
+
 namespace Theme
 {
+    // colores sueltos de la pantalla de sidechain (violeta neon + toques de azul cielo)
     inline const juce::Colour bg      { 0xff07050f };
     inline const juce::Colour bgTop   { 0xff150a2b };
     inline const juce::Colour panel   { 0xff0f0b1f };
-    inline const juce::Colour accent  { 0xffa855f7 };   // violeta neon
-    inline const juce::Colour accent2 { 0xffff2bd6 };   // magenta neon
+    inline const juce::Colour accent  { 0xffa855f7 };
+    inline const juce::Colour accent2 { 0xffff2bd6 };
     inline const juce::Colour text    { 0xffeee6ff };
     inline const juce::Colour dim     { 0xff7a6aa6 };
+    inline const juce::Colour sky     { 0xff38bdf8 };
+    inline const juce::Colour skyLight{ 0xffbfe8ff };
+    inline const juce::Colour skyDim  { 0xff7a8fb8 };
+
+    // pantalla de sidechain: predomina el violeta
+    inline const Palette sidechain { bg, bgTop, panel, juce::Colour (0xff120c22), juce::Colour (0xff3b2f5e),
+                                     accent, accent2, text, dim, juce::Colour (0xff2a2142),
+                                     juce::Colour (0xff151026), juce::Colours::white };
+    // pantalla de texturas: predomina el azul cielo, el violeta sigue presente
+    inline const Palette texture   { juce::Colour (0xff06122a), juce::Colour (0xff0a1d3f), juce::Colour (0xff0a1a36),
+                                     juce::Colour (0xff0b1f40), juce::Colour (0xff2a4a7a),
+                                     sky, accent, juce::Colour (0xffe6f4ff), juce::Colour (0xff7fa3cf),
+                                     juce::Colour (0xff1b3560), juce::Colour (0xff0c2147), juce::Colour (0xff06122a) };
 }
 
 class NeonLookAndFeel : public juce::LookAndFeel_V4
 {
 public:
-    NeonLookAndFeel();
+    explicit NeonLookAndFeel (const Palette& p);
     void drawRotarySlider (juce::Graphics&, int x, int y, int w, int h, float pos,
                            float startAngle, float endAngle, juce::Slider&) override;
     void drawLinearSlider (juce::Graphics&, int x, int y, int w, int h, float sliderPos,
                            float minPos, float maxPos, juce::Slider::SliderStyle, juce::Slider&) override;
     void drawToggleButton (juce::Graphics&, juce::ToggleButton&, bool highlighted, bool down) override;
     juce::Label* createSliderTextBox (juce::Slider&) override;
+private:
+    Palette pal;
 };
 
-// Grupo de "pildoras" (1/8 1/4 1/2 1/1 ; SYNC MIDI AUDIO) ligado a un parametro de tipo lista
+// Boton en forma de pildora (volver / abrir TEXTURA)
+class PillButton : public juce::Button
+{
+public:
+    PillButton (const juce::String& text, juce::Colour accent, int arrow, bool hasLed, const Palette& p);
+    void setLed (bool on) { ledOn = on; repaint(); }
+    void paintButton (juce::Graphics&, bool over, bool down) override;
+private:
+    juce::String label;
+    juce::Colour accent;
+    int arrow;
+    bool hasLed;
+    bool ledOn = false;
+    Palette pal;
+};
+
 class PillGroup : public juce::Component
 {
 public:
@@ -39,60 +76,155 @@ private:
     juce::ParameterAttachment attach;
 };
 
-// Flechas de navegacion + rejilla 2x8 de formas de curva
-class ShapePanel : public juce::Component
+// Fila SAVE / flechas pequenas / nombre + rejilla 2x8 de formas
+class ShapePanel : public juce::Component, private juce::Timer
 {
 public:
-    explicit ShapePanel (juce::AudioProcessorValueTreeState&);
+    explicit ShapePanel (OdStartProcessor&);
     void paint (juce::Graphics&) override;
     void resized() override;
     void mouseDown (const juce::MouseEvent&) override;
 private:
+    void timerCallback() override { repaint(); }
     void setShape (int i);
     void step (int d) { setShape (((selected + d) % 16 + 16) % 16); }
+    void askSaveName();
+    void showPresetMenu();
 
+    OdStartProcessor& proc;
     juce::RangedAudioParameter& param;
     juce::StringArray names;
     int selected = 3;
     juce::ParameterAttachment attach;
-    juce::Rectangle<int> navRects[4], nameRect, cellRects[16];
+    juce::String presetName;
+    juce::Rectangle<int> saveRect, prevRect, nextRect, nameRect, cellRects[16];
 };
 
+// Curva editable + onda real del audio
 class CurveView : public juce::Component, private juce::Timer
 {
 public:
-    explicit CurveView (OdStartProcessor& p) : proc (p) { startTimerHz (30); }
-    void paint (juce::Graphics& g) override;
+    explicit CurveView (OdStartProcessor& p) : proc (p), nodes (p.getCurveNodes()) { startTimerHz (30); }
+    void paint (juce::Graphics&) override;
+    void mouseDown (const juce::MouseEvent&) override;
+    void mouseDrag (const juce::MouseEvent&) override;
+    void mouseUp (const juce::MouseEvent&) override { dragIndex = -1; }
+    void mouseDoubleClick (const juce::MouseEvent&) override;
+private:
+    void timerCallback() override;
+    juce::Rectangle<float> area() const { return getLocalBounds().toFloat().reduced (20.0f); }
+    juce::Point<float> toScreen (juce::Point<float> p) const;
+    juce::Point<float> toNorm (juce::Point<float> s) const;
+    int hitNode (juce::Point<float> s) const;
+
+    OdStartProcessor& proc;
+    OdStartProcessor::Nodes nodes;
+    int dragIndex = -1;
+};
+
+// Barra de onda para la pantalla de texturas
+class WaveStrip : public juce::Component, private juce::Timer
+{
+public:
+    explicit WaveStrip (OdStartProcessor& p) : proc (p) { startTimerHz (30); }
+    void paint (juce::Graphics&) override;
 private:
     void timerCallback() override { repaint(); }
     OdStartProcessor& proc;
 };
 
-class OdStartEditor : public juce::AudioProcessorEditor
+class KeyBadge : public juce::Component, private juce::Timer
 {
 public:
-    explicit OdStartEditor (OdStartProcessor&);
-    ~OdStartEditor() override { setLookAndFeel (nullptr); }
+    explicit KeyBadge (OdStartProcessor&);
+    void paint (juce::Graphics&) override;
+private:
+    void timerCallback() override { analyse(); }
+    void analyse();
+
+    OdStartProcessor& proc;
+    juce::dsp::FFT fft { 15 };
+    juce::dsp::WindowingFunction<float> window { (size_t) OdStartProcessor::keyBufSize,
+                                                 juce::dsp::WindowingFunction<float>::hann };
+    std::vector<float> fftData = std::vector<float> ((size_t) (2 * OdStartProcessor::keyBufSize), 0.0f);
+    std::array<float, 12> chroma {};
+    juce::String text = "--";
+    int bestKey = -1;
+    int silentCount = 0;
+};
+
+// ----------------------- pantalla 1: SIDECHAIN -----------------------
+class MainPanel : public juce::Component
+{
+public:
+    explicit MainPanel (OdStartProcessor&);
+    ~MainPanel() override { setLookAndFeel (nullptr); }
     void paint (juce::Graphics&) override;
     void resized() override;
+    std::function<void()> onOpenTexture;
 private:
     using SA = juce::AudioProcessorValueTreeState::SliderAttachment;
     using BA = juce::AudioProcessorValueTreeState::ButtonAttachment;
 
     void setupKnob (juce::Slider&, juce::Label*, const juce::String& name);
 
-    NeonLookAndFeel laf;   // primero: se destruye el ultimo
+    NeonLookAndFeel laf { Theme::sidechain };
     OdStartProcessor& proc;
     CurveView curve;
     PillGroup lengthPills, modePills;
+    KeyBadge keyBadge;
     ShapePanel shapePanel;
-    juce::Slider mix, depth, thresh, xover;
-    juce::Label lDepth, lThresh;
+    juce::Slider mix, depth, xover;
+    juce::Label lDepth;
     juce::ToggleButton band { "BAND" }, listen;
-    juce::Rectangle<int> titleArea;
+    PillButton texBtn { "TEXTURA", Theme::sky, 1, true, Theme::sidechain };
+    juce::ParameterAttachment texLed;
 
-    std::unique_ptr<SA> aMix, aDepth, aThresh, aXover;
+    std::unique_ptr<SA> aMix, aDepth, aXover;
     std::unique_ptr<BA> aBand, aListen;
 
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (MainPanel)
+};
+
+// ----------------------- pantalla 2: TEXTURAS -----------------------
+class TexturePage : public juce::Component
+{
+public:
+    explicit TexturePage (OdStartProcessor&);
+    ~TexturePage() override { setLookAndFeel (nullptr); }
+    void paint (juce::Graphics&) override;
+    void resized() override;
+    std::function<void()> onBack;
+private:
+    using SA = juce::AudioProcessorValueTreeState::SliderAttachment;
+    using BA = juce::AudioProcessorValueTreeState::ButtonAttachment;
+
+    void setupKnob (juce::Slider&, bool withText);
+    void setupLabel (juce::Label&, const juce::String&);
+    void updateDim();
+
+    NeonLookAndFeel laf { Theme::texture };
+    OdStartProcessor& proc;
+    PillButton backBtn { "SIDECHAIN", Theme::accent, -1, false, Theme::texture };
+    WaveStrip wave;
+    juce::ToggleButton onBtn { "ON" }, satBtn { "ON" }, crushBtn { "ON" }, followBtn { "FOLLOW CURVE" };
+    juce::Slider intensity, texMix, drive, bits, rate;
+    juce::Label lInt, lMixL, lDrive, lBits, lRate;
+
+    std::unique_ptr<SA> aInt, aMix, aDrive, aBits, aRate;
+    std::unique_ptr<BA> aOn, aSat, aCrush, aFollow;
+
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (TexturePage)
+};
+
+class OdStartEditor : public juce::AudioProcessorEditor
+{
+public:
+    explicit OdStartEditor (OdStartProcessor&);
+private:
+    void showTexture (bool show);
+
+    MainPanel sidePage;
+    TexturePage texPage;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (OdStartEditor)
 };
