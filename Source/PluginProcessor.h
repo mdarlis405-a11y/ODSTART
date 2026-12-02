@@ -3,6 +3,7 @@
 #include <juce_dsp/juce_dsp.h>
 #include <array>
 #include <vector>
+#include "TextureEngine.h"
 
 class OdStartProcessor : public juce::AudioProcessor
 {
@@ -10,6 +11,8 @@ public:
     using Nodes = std::vector<juce::Point<float>>;
     static constexpr int waveBinsCount = 512;
     static constexpr int keyBufSize = 32768;
+    static constexpr int numTexCurves = 3;   // 0 intensidad, 1 filtro, 2 pitch
+    static constexpr int discoShape = 15;    // "PA LA DISCO" (curva por defecto)
 
     OdStartProcessor();
     ~OdStartProcessor() override = default;
@@ -36,9 +39,10 @@ public:
     void getStateInformation (juce::MemoryBlock&) override;
     void setStateInformation (const void*, int) override;
 
-    // ---- curva ----
+    // ---- curva de volumen ----
     static float curveShape (int shape, float x);
     static float evalNodes (const Nodes& nodes, float x);
+    static const Nodes& discoNodes();
     static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
 
     void applyPreset (int shape);
@@ -46,7 +50,13 @@ public:
     Nodes getCurveNodes() const;
     void loadCurveFromState();
 
-    // ---- presets del usuario (boton SAVE) ----
+    // ---- curvas de textura ----
+    static float texCurveDefault (int which) { return which == 0 ? 1.0f : 0.5f; }
+    static Nodes texPresetNodes (int kind, float flat);
+    void setTexNodes (int which, const Nodes&);
+    Nodes getTexNodes (int which) const;
+
+    // ---- presets del usuario (SAVE / GUARDADOS) ----
     static juce::File presetsDir();
     void savePreset (const juce::String& name);
     juce::Array<juce::File> getPresetFiles() const;
@@ -58,6 +68,7 @@ public:
     std::atomic<float> uiPhase { 0.0f };
     std::array<std::atomic<float>, waveBinsCount> waveMin {}, waveMax {};
     std::array<std::atomic<float>, 512> curveTable {};
+    std::array<std::array<std::atomic<float>, 512>, numTexCurves> texTable {};
     std::atomic<bool> customCurve { false };
 
     std::array<float, keyBufSize> keyBuf {};
@@ -65,22 +76,36 @@ public:
     double getSR() const { return sr; }
 
 private:
-    std::atomic<float> *pLength, *pMode, *pShape, *pMix, *pDepth, *pBand, *pXover, *pListen,
-                       *pTexture, *pSat, *pCrush, *pTexFollow, *pTexAmt, *pTexMix,
-                       *pSatDrive, *pCrushBits, *pCrushRate;
+    using Ptr = std::atomic<float>*;
+    Ptr pLength, pMode, pShape, pMix, pDepth, pBand, pXover, pListen,
+        pTexture, pSat, pCrush, pTexFollow, pTexAmt, pTexMix, pSatDrive, pCrushBits, pCrushRate,
+        pGran, pGrFreeze, pGrDens, pGrSize, pGrPitch, pGrOffset, pGrSpread, pGrWidth, pGrDir, pGrShape, pGrQuant,
+        pSatType, pSatTone, pRev, pRevSize, pRevDamp, pRevMix, pRevFreeze,
+        pDly, pDlyTime, pDlyFb, pDlyMix, pGlitch, pGlRate, pGlProb, pGlRep, pGlRev,
+        pFlt, pFltType, pFltCut, pFltRes, pTexVol;
+
+    static Nodes sanitise (const Nodes&);
 
     mutable juce::CriticalSection nodeLock;
     Nodes nodes;
+    std::array<Nodes, numTexCurves> texNodes;
 
     juce::dsp::LinkwitzRileyFilter<float> xover;
+    TextureEngine engine;
+    juce::dsp::Reverb reverb;
+    juce::AudioBuffer<float> texBuf;
+
     double sr = 44100.0;
     double runPos = 1.0e12;
     double freePos = 0.0;
     float envFast = 0.0f, envSlow = 0.0f;
     int cooldown = 0;
-    float smoothGain = 1.0f;
-    float crushHold[2] = { 0.0f, 0.0f };
-    int crushCount[2] = { 0, 0 };
+
+    // suavizados (audio limpio, sin clics)
+    float gStage1 = 1.0f, gStage2 = 1.0f;
+    float mixS = 1.0f, depthS = 1.0f, bandS = 0.0f, listenS = 0.0f;
+    float texGain = 0.0f, texAmtS = 0.0f, texMixS = 0.0f, texVolS = 1.0f;
+    bool wasTexOn = false;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (OdStartProcessor)
 };

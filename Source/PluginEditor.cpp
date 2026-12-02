@@ -1,9 +1,9 @@
 #include "PluginEditor.h"
+#include "ThinFont.h"
 
 static_assert (OdStartProcessor::keyBufSize == 32768, "El detector de tonalidad usa una FFT de orden 15");
 
 static juce::Font boldFont (float h) { return juce::Font (juce::FontOptions (h, juce::Font::bold)); }
-static juce::Font italicFont (float h) { return juce::Font (juce::FontOptions (h, juce::Font::bold | juce::Font::italic)); }
 
 static void neonFill (juce::Graphics& g, juce::Rectangle<float> b, float rad, bool on, const Palette& p)
 {
@@ -49,43 +49,57 @@ static void drawLiveWave (juce::Graphics& g, OdStartProcessor& proc, juce::Recta
     g.fillPath (p);
 }
 
-// Titulo estilo grafiti
-static void drawGraffitiTitle (juce::Graphics& g, juce::Rectangle<float> r)
+// Titulo con letra fina y normal (trazos), con un brillo suave
+static const ThinGlyph* findGlyph (juce::juce_wchar c)
 {
-    juce::GlyphArrangement ga;
-    juce::Font f (juce::FontOptions (54.0f, juce::Font::bold | juce::Font::italic));
-    ga.addLineOfText (f, "ODSTART", 0.0f, 0.0f);
-    juce::Path p;
-    ga.createPath (p);
-    const auto pb = p.getBounds();
-    if (pb.getWidth() <= 1.0f) return;
+    for (int i = 0; i < numThinGlyphs; ++i)
+        if ((juce::juce_wchar) thinGlyphs[i].c == c) return &thinGlyphs[i];
+    return nullptr;
+}
 
-    const float sc = juce::jmin (1.0f, (r.getWidth() - 16.0f) / pb.getWidth());
-    const auto tf = juce::AffineTransform::translation (-pb.getX(), -pb.getY())
-                        .scaled (sc, sc)
-                        .rotated (-0.06f)
-                        .translated (r.getX() + 8.0f, r.getY() + 26.0f);
-    juce::Path title;
-    title.addPath (p, tf);
-
-    g.setColour (Theme::accent2);
-    g.fillPath (title, juce::AffineTransform::translation (3.5f, 3.5f));
-    g.setColour (Theme::accent);
-    g.strokePath (title, juce::PathStrokeType (5.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
-    g.setColour (juce::Colours::white);
-    g.fillPath (title);
-
-    const auto tb = title.getBounds();
-    const float xs[3] = { 0.14f, 0.47f, 0.80f };
-    const float lens[3] = { 13.0f, 20.0f, 10.0f };
-    for (int i = 0; i < 3; ++i)
+static void drawThinTitle (juce::Graphics& g, const juce::String& text, juce::Rectangle<float> r,
+                           bool centred, juce::Colour glow)
+{
+    const float gap = 0.42f, space = 0.55f;
+    float units = 0.0f;
+    for (auto ch : text)
     {
-        const float x = tb.getX() + tb.getWidth() * xs[i];
-        const float y = tb.getBottom() - (x - tb.getX()) * 0.06f - 3.0f;
-        g.setColour (juce::Colours::white);
-        g.fillRoundedRectangle (x - 1.5f, y, 3.0f, lens[i], 1.5f);
-        g.fillEllipse (x - 3.0f, y + lens[i] - 3.0f, 6.0f, 7.0f);
+        if (ch == ' ') units += space;
+        else if (auto* gl = findGlyph (ch)) units += gl->w + gap;
     }
+    units -= gap;
+    if (units <= 0.0f) return;
+
+    const float h = juce::jmin (r.getHeight(), r.getWidth() / units);
+    const float totalW = units * h;
+    float x = centred ? r.getX() + (r.getWidth() - totalW) * 0.5f : r.getX();
+    const float y = r.getY() + (r.getHeight() - h) * 0.5f;
+
+    juce::Path p;
+    for (auto ch : text)
+    {
+        if (ch == ' ') { x += space * h; continue; }
+        auto* gl = findGlyph (ch);
+        if (gl == nullptr) continue;
+        for (int s = 0; s < gl->numStrokes; ++s)
+        {
+            const auto& st = gl->strokes[s];
+            for (int k = 0; k < st.n; ++k)
+            {
+                const float px = x + st.pts[2 * k] * h, py = y + st.pts[2 * k + 1] * h;
+                if (k == 0) p.startNewSubPath (px, py); else p.lineTo (px, py);
+            }
+        }
+        x += (gl->w + gap) * h;
+    }
+
+    const float th = juce::jmax (1.3f, h * 0.06f);
+    g.setColour (glow.withAlpha (0.10f));
+    g.strokePath (p, juce::PathStrokeType (th + 6.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+    g.setColour (glow.withAlpha (0.22f));
+    g.strokePath (p, juce::PathStrokeType (th + 2.5f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+    g.setColour (juce::Colours::white.withAlpha (0.96f));
+    g.strokePath (p, juce::PathStrokeType (th, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
 }
 
 // ------------------------------------------------------------------ Look & Feel
@@ -99,7 +113,8 @@ NeonLookAndFeel::NeonLookAndFeel (const Palette& p) : pal (p)
 juce::Label* NeonLookAndFeel::createSliderTextBox (juce::Slider& s)
 {
     auto* l = juce::LookAndFeel_V4::createSliderTextBox (s);
-    l->setFont (boldFont (s.getName() == "mix" ? 20.0f : 13.0f));
+    const auto n = s.getName();
+    l->setFont (boldFont (n == "mix" ? 20.0f : (n == "small" ? 11.0f : 13.0f)));
     l->setJustificationType (juce::Justification::centred);
     return l;
 }
@@ -112,7 +127,7 @@ void NeonLookAndFeel::drawRotarySlider (juce::Graphics& g, int x, int y, int w, 
     const auto c = bounds.getCentre();
     const float arcR = r - 4.0f;
     const float angle = startAngle + pos * (endAngle - startAngle);
-    const float thick = juce::jmax (4.0f, r * 0.09f);
+    const float thick = juce::jmax (3.0f, r * 0.09f);
 
     juce::Path track;
     track.addCentredArc (c.x, c.y, arcR, arcR, 0.0f, startAngle, endAngle, true);
@@ -144,7 +159,7 @@ void NeonLookAndFeel::drawRotarySlider (juce::Graphics& g, int x, int y, int w, 
     g.setColour (pal.primary.withAlpha (0.2f));
     g.drawEllipse (c.x - ir, c.y - ir, ir * 2.0f, ir * 2.0f, 1.0f);
 
-    const float dotR = juce::jmax (2.5f, br * 0.07f);
+    const float dotR = juce::jmax (2.0f, br * 0.07f);
     const float dr = br * 0.82f;
     const float dx = c.x + std::sin (angle) * dr, dy = c.y - std::cos (angle) * dr;
     g.setColour (pal.secondary.withAlpha (0.3f));
@@ -202,7 +217,7 @@ void NeonLookAndFeel::drawToggleButton (juce::Graphics& g, juce::ToggleButton& b
 
     neonFill (g, b, b.getHeight() * 0.5f, on, pal);
     g.setColour (on ? pal.onText : pal.dim);
-    g.setFont (boldFont (13.0f));
+    g.setFont (boldFont (b.getHeight() < 24.0f ? 10.5f : 13.0f));
     g.drawText (btn.getButtonText(), b, juce::Justification::centred);
 }
 
@@ -215,7 +230,7 @@ PillButton::PillButton (const juce::String& text, juce::Colour acc, int arr, boo
 void PillButton::paintButton (juce::Graphics& g, bool over, bool down)
 {
     const auto full = getLocalBounds().toFloat();
-    const float pillH = hasLed ? 42.0f : full.getHeight();
+    const float pillH = hasLed ? 40.0f : full.getHeight();
     auto b = juce::Rectangle<float> (full.getX(), full.getY(), full.getWidth(), pillH).reduced (2.0f);
     const float rad = b.getHeight() * 0.5f;
 
@@ -257,16 +272,19 @@ void PillButton::paintButton (juce::Graphics& g, bool over, bool down)
 
     if (hasLed)
     {
+        // estado de las texturas, siempre visible debajo del boton
         g.setFont (boldFont (11.0f));
         g.setColour (ledOn ? accent : pal.dim);
-        g.drawText (ledOn ? "ACTIVA" : "APAGADA", juce::Rectangle<float> (full.getX(), pillH + 2.0f, full.getWidth(), 14.0f),
+        g.drawText (ledOn ? "ACTIVADA" : "DESACTIVADA",
+                    juce::Rectangle<float> (full.getX(), pillH + 3.0f, full.getWidth(), 16.0f),
                     juce::Justification::centred);
     }
 }
 
 // ------------------------------------------------------------------ PillGroup
-PillGroup::PillGroup (juce::AudioProcessorValueTreeState& apvts, const juce::String& id, const juce::StringArray& l)
-    : param (*apvts.getParameter (id)), labels (l),
+PillGroup::PillGroup (juce::AudioProcessorValueTreeState& apvts, const juce::String& id, const juce::StringArray& l,
+                      const Palette& p, float fs)
+    : param (*apvts.getParameter (id)), labels (l), pal (p), fontSize (fs),
       attach (param, [this] (float v) { selected = juce::roundToInt (v); repaint(); }, nullptr)
 {
     attach.sendInitialUpdate();
@@ -281,9 +299,9 @@ void PillGroup::paint (juce::Graphics& g)
     {
         auto cell = juce::Rectangle<float> (b.getX() + (float) i * cw, b.getY(), cw, b.getHeight()).reduced (3.0f, 2.0f);
         const bool on = (i == selected);
-        neonFill (g, cell, cell.getHeight() * 0.5f, on, Theme::sidechain);
-        g.setColour (on ? juce::Colours::white : Theme::text.withAlpha (0.65f));
-        g.setFont (boldFont (13.0f));
+        neonFill (g, cell, cell.getHeight() * 0.5f, on, pal);
+        g.setColour (on ? pal.onText : pal.text.withAlpha (0.65f));
+        g.setFont (boldFont (fontSize));
         g.drawText (labels[i], cell, juce::Justification::centred);
     }
 }
@@ -292,6 +310,55 @@ void PillGroup::mouseDown (const juce::MouseEvent& e)
 {
     const int idx = juce::jlimit (0, labels.size() - 1, e.x * labels.size() / juce::jmax (1, getWidth()));
     attach.setValueAsCompleteGesture ((float) idx);
+}
+
+// ------------------------------------------------------------------ TabStrip
+TabStrip::TabStrip (const juce::StringArray& l, const Palette& p, float fs, bool mom)
+    : labels (l), pal (p), fontSize (fs), momentary (mom)
+{
+}
+
+void TabStrip::setSelected (int i)
+{
+    selected = juce::jlimit (0, labels.size() - 1, i);
+    repaint();
+    if (onChange) onChange (selected);
+}
+
+void TabStrip::paint (juce::Graphics& g)
+{
+    const auto b = getLocalBounds().toFloat();
+    const int n = labels.size();
+    const float cw = b.getWidth() / (float) n;
+    for (int i = 0; i < n; ++i)
+    {
+        auto cell = juce::Rectangle<float> (b.getX() + (float) i * cw, b.getY(), cw, b.getHeight()).reduced (2.0f, 1.0f);
+        const bool on = ! momentary && i == selected;
+        neonFill (g, cell, cell.getHeight() * 0.5f, on, pal);
+
+        const bool lit = isLit != nullptr && isLit (i);
+        auto textR = cell;
+        if (lit)
+        {
+            g.setColour (on ? juce::Colours::white : pal.secondary);
+            g.fillEllipse (cell.getX() + 8.0f, cell.getCentreY() - 2.5f, 5.0f, 5.0f);
+            textR = textR.withTrimmedLeft (8.0f);
+        }
+        g.setColour (on ? pal.onText : pal.text.withAlpha (0.7f));
+        g.setFont (boldFont (fontSize));
+        g.drawText (labels[i], textR, juce::Justification::centred);
+    }
+}
+
+void TabStrip::mouseDown (const juce::MouseEvent& e)
+{
+    const int idx = juce::jlimit (0, labels.size() - 1, e.x * labels.size() / juce::jmax (1, getWidth()));
+    if (momentary)
+    {
+        if (onChange) onChange (idx);
+        return;
+    }
+    setSelected (idx);
 }
 
 // ------------------------------------------------------------------ ShapePanel
@@ -337,26 +404,43 @@ void ShapePanel::askSaveName()
                         true);
 }
 
-void ShapePanel::showPresetMenu()
+void ShapePanel::showPresetMenu (juce::Rectangle<int> target)
 {
     const auto files = proc.getPresetFiles();
     juce::PopupMenu m;
+    m.addSectionHeader ("GUARDADOS");
     if (files.isEmpty())
-        m.addItem (1, "(no hay presets guardados)", false);
+        m.addItem (1, "(todavia no has guardado nada)", false);
     else
         for (int i = 0; i < files.size(); ++i)
             m.addItem (100 + i, files[i].getFileNameWithoutExtension());
 
+    if (! files.isEmpty())
+    {
+        m.addSeparator();
+        juce::PopupMenu del;
+        for (int i = 0; i < files.size(); ++i)
+            del.addItem (1000 + i, files[i].getFileNameWithoutExtension());
+        m.addSubMenu ("Borrar...", del);
+    }
+
     juce::Component::SafePointer<ShapePanel> safe (this);
-    m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this),
+    m.showMenuAsync (juce::PopupMenu::Options().withTargetScreenArea (localAreaToGlobal (target)).withMinimumWidth (190),
                      [safe, files] (int r)
                      {
-                         if (r >= 100 && safe != nullptr && (r - 100) < files.size())
+                         if (safe == nullptr) return;
+                         if (r >= 1000 && (r - 1000) < files.size())
+                         {
+                             files[r - 1000].deleteFile();
+                         }
+                         else if (r >= 100 && (r - 100) < files.size())
+                         {
                              if (safe->proc.loadPresetFile (files[r - 100]))
                              {
                                  safe->presetName = files[r - 100].getFileNameWithoutExtension();
                                  safe->repaint();
                              }
+                         }
                      });
 }
 
@@ -365,8 +449,9 @@ void ShapePanel::resized()
     auto r = getLocalBounds();
     auto nav = r.removeFromTop (30);
     saveRect = nav.removeFromLeft (66).reduced (2, 0);
-    prevRect = nav.removeFromLeft (54).reduced (2, 0);
-    nextRect = nav.removeFromRight (54).reduced (2, 0);
+    usbRect  = nav.removeFromLeft (40).reduced (2, 0);
+    prevRect = nav.removeFromLeft (50).reduced (2, 0);
+    nextRect = nav.removeFromRight (50).reduced (2, 0);
     nameRect = nav;
 
     r.removeFromTop (8);
@@ -400,6 +485,22 @@ void ShapePanel::paint (juce::Graphics& g)
         g.setColour (Theme::skyLight);
         g.drawText ("SAVE", juce::Rectangle<float> (b.getX() + 30.0f, b.getY(), b.getWidth() - 32.0f, b.getHeight()),
                     juce::Justification::centredLeft);
+    }
+
+    // GUARDADOS (pendrive)
+    {
+        auto b = usbRect.toFloat();
+        g.setColour (Theme::panel);
+        g.fillRoundedRectangle (b, 8.0f);
+        g.setColour (Theme::sky);
+        g.drawRoundedRectangle (b, 8.0f, 1.5f);
+
+        const float ix = b.getCentreX() - 11.0f, iy = b.getCentreY() - 5.5f;
+        g.drawRect (ix, iy + 2.0f, 7.0f, 7.0f, 1.4f);                           // conector
+        g.fillRect (ix + 1.8f, iy + 4.0f, 1.6f, 1.6f);
+        g.fillRect (ix + 4.2f, iy + 4.0f, 1.6f, 1.6f);
+        g.drawRoundedRectangle (ix + 7.0f, iy, 15.0f, 11.0f, 2.5f, 1.6f);       // cuerpo
+        g.fillEllipse (ix + 16.5f, iy + 4.0f, 3.0f, 3.0f);                      // agujero
     }
 
     // flechas pequenas
@@ -452,14 +553,41 @@ void ShapePanel::mouseDown (const juce::MouseEvent& e)
 {
     const auto pt = e.getPosition();
     if (saveRect.contains (pt)) { askSaveName(); return; }
+    if (usbRect.contains (pt)) { showPresetMenu (usbRect); return; }
     if (prevRect.contains (pt)) { step (-1); return; }
     if (nextRect.contains (pt)) { step (1); return; }
-    if (nameRect.contains (pt)) { showPresetMenu(); return; }
+    if (nameRect.contains (pt)) { showPresetMenu (nameRect); return; }
     for (int i = 0; i < 16; ++i)
         if (cellRects[i].contains (pt)) { setShape (i); return; }
 }
 
 // ------------------------------------------------------------------ CurveView (editable)
+CurveView::CurveView (OdStartProcessor& p, int w, bool tex)
+    : proc (p), which (w), texStyle (tex)
+{
+    nodes = fetch();
+    startTimerHz (30);
+}
+
+OdStartProcessor::Nodes CurveView::fetch() const
+{
+    return which == 0 ? proc.getCurveNodes() : proc.getTexNodes (which - 1);
+}
+
+void CurveView::store (const OdStartProcessor::Nodes& n)
+{
+    if (which == 0) proc.setCurveNodes (n, true);
+    else            proc.setTexNodes (which - 1, n);
+}
+
+void CurveView::setWhich (int w)
+{
+    which = w;
+    dragIndex = -1;
+    nodes = fetch();
+    repaint();
+}
+
 juce::Point<float> CurveView::toScreen (juce::Point<float> p) const
 {
     const auto b = area();
@@ -484,7 +612,7 @@ int CurveView::hitNode (juce::Point<float> s) const
 void CurveView::timerCallback()
 {
     if (dragIndex < 0)
-        nodes = proc.getCurveNodes();
+        nodes = fetch();
     repaint();
 }
 
@@ -498,8 +626,8 @@ void CurveView::mouseDown (const juce::MouseEvent& e)
         if (idx > 0 && idx < (int) nodes.size() - 1)
         {
             nodes.erase (nodes.begin() + idx);
-            proc.setCurveNodes (nodes, true);
-            nodes = proc.getCurveNodes();
+            store (nodes);
+            nodes = fetch();
         }
         return;
     }
@@ -513,8 +641,8 @@ void CurveView::mouseDown (const juce::MouseEvent& e)
         if (at == 0 || at >= nodes.size()) return;
         nodes.insert (nodes.begin() + (long) at, np);
         idx = (int) at;
-        proc.setCurveNodes (nodes, true);
-        nodes = proc.getCurveNodes();
+        store (nodes);
+        nodes = fetch();
     }
     dragIndex = idx;
 }
@@ -534,8 +662,8 @@ void CurveView::mouseDrag (const juce::MouseEvent& e)
         np.x = (lo > hi) ? nodes[di].x : juce::jlimit (lo, hi, np.x);
     }
     nodes[di] = np;
-    proc.setCurveNodes (nodes, true);
-    nodes = proc.getCurveNodes();
+    store (nodes);
+    nodes = fetch();
 }
 
 void CurveView::mouseDoubleClick (const juce::MouseEvent& e)
@@ -544,18 +672,22 @@ void CurveView::mouseDoubleClick (const juce::MouseEvent& e)
     if (idx > 0 && idx < (int) nodes.size() - 1)
     {
         nodes.erase (nodes.begin() + idx);
-        proc.setCurveNodes (nodes, true);
-        nodes = proc.getCurveNodes();
+        store (nodes);
+        nodes = fetch();
     }
     dragIndex = -1;
 }
 
 void CurveView::paint (juce::Graphics& g)
 {
+    const Palette& pal = texStyle ? Theme::texture : Theme::sidechain;
+    const juce::Colour c1 = texStyle ? Theme::sky : Theme::accent;
+    const juce::Colour c2 = texStyle ? Theme::accent : Theme::accent2;
+
     auto full = getLocalBounds().toFloat();
-    g.setGradientFill (juce::ColourGradient (Theme::sidechain.panel2.brighter (0.05f), 0.0f, 0.0f, Theme::bg, 0.0f, full.getBottom(), false));
+    g.setGradientFill (juce::ColourGradient (pal.panel2.brighter (0.05f), 0.0f, 0.0f, pal.bg, 0.0f, full.getBottom(), false));
     g.fillRoundedRectangle (full, 14.0f);
-    g.setColour (juce::Colour (0xff3a4f8a));
+    g.setColour (texStyle ? pal.border : juce::Colour (0xff3a4f8a));
     g.drawRoundedRectangle (full.reduced (0.5f), 14.0f, 1.2f);
 
     const auto b = area();
@@ -568,8 +700,13 @@ void CurveView::paint (juce::Graphics& g)
         g.drawLine (b.getX(), yy, b.getRight(), yy, 1.0f);
         g.drawLine (xx, b.getY(), xx, b.getBottom(), 1.0f);
     }
+    if (which >= 2)   // curvas de filtro y pitch: el centro es "sin cambio"
+    {
+        g.setColour (Theme::skyLight.withAlpha (0.28f));
+        g.drawLine (b.getX(), b.getCentreY(), b.getRight(), b.getCentreY(), 1.2f);
+    }
 
-    drawLiveWave (g, proc, b, Theme::sky.withAlpha (0.42f));
+    drawLiveWave (g, proc, b, Theme::sky.withAlpha (texStyle ? 0.22f : 0.42f));
 
     const float depth = proc.apvts.getRawParameterValue ("depth")->load();
 
@@ -594,19 +731,19 @@ void CurveView::paint (juce::Graphics& g)
     fill.lineTo (b.getRight(), b.getBottom());
     fill.lineTo (b.getX(), b.getBottom());
     fill.closeSubPath();
-    g.setGradientFill (juce::ColourGradient (Theme::accent2.withAlpha (0.24f), 0.0f, b.getY(),
-                                             Theme::accent.withAlpha (0.0f), 0.0f, b.getBottom(), false));
+    g.setGradientFill (juce::ColourGradient (c2.withAlpha (0.24f), 0.0f, b.getY(),
+                                             c1.withAlpha (0.0f), 0.0f, b.getBottom(), false));
     g.fillPath (fill);
 
     for (int i = 4; i >= 1; --i)
     {
-        g.setColour (Theme::accent.withAlpha (0.07f));
+        g.setColour (c1.withAlpha (0.07f));
         g.strokePath (p, juce::PathStrokeType (2.5f + (float) i * 3.5f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
     }
-    g.setGradientFill (juce::ColourGradient (Theme::accent, b.getX(), 0.0f, Theme::accent2, b.getRight(), 0.0f, false));
+    g.setGradientFill (juce::ColourGradient (c1, b.getX(), 0.0f, c2, b.getRight(), 0.0f, false));
     g.strokePath (p, juce::PathStrokeType (3.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
 
-    if (depth < 0.99f)
+    if (which == 0 && depth < 0.99f)
     {
         g.setColour (Theme::text.withAlpha (0.6f));
         g.strokePath (buildPath (depth), juce::PathStrokeType (1.6f));
@@ -617,10 +754,10 @@ void CurveView::paint (juce::Graphics& g)
         const auto s = toScreen (nodes[i]);
         if ((int) i == dragIndex)
         {
-            g.setColour (Theme::accent2.withAlpha (0.35f));
+            g.setColour (c2.withAlpha (0.35f));
             g.fillEllipse (s.x - 12.0f, s.y - 12.0f, 24.0f, 24.0f);
         }
-        g.setColour (Theme::bg);
+        g.setColour (pal.bg);
         g.fillEllipse (s.x - 6.0f, s.y - 6.0f, 12.0f, 12.0f);
         g.setColour (juce::Colours::white);
         g.drawEllipse (s.x - 6.0f, s.y - 6.0f, 12.0f, 12.0f, 2.0f);
@@ -635,6 +772,14 @@ void CurveView::paint (juce::Graphics& g)
     g.fillEllipse (cx - 11.0f, cy - 11.0f, 22.0f, 22.0f);
     g.setColour (juce::Colours::white);
     g.fillEllipse (cx - 4.5f, cy - 4.5f, 9.0f, 9.0f);
+
+    if (caption.isNotEmpty())
+    {
+        g.setFont (boldFont (11.0f));
+        g.setColour (pal.dim);
+        g.drawText (caption, juce::Rectangle<float> (b.getX() + 6.0f, b.getBottom() - 16.0f, b.getWidth() - 12.0f, 14.0f),
+                    juce::Justification::centredLeft);
+    }
 }
 
 // ------------------------------------------------------------------ WaveStrip
@@ -670,17 +815,7 @@ void KeyBadge::analyse()
     }
     const float rms = std::sqrt (energy / (float) N);
     if (rms < 0.003f)
-    {
-        if (++silentCount >= 3 && bestKey != -1)
-        {
-            bestKey = -1;
-            text = "--";
-            chroma.fill (0.0f);
-            repaint();
-        }
-        return;
-    }
-    silentCount = 0;
+        return;   // silencio: se mantiene la tonalidad que ya se habia detectado
 
     window.multiplyWithWindowingTable (fftData.data(), (size_t) N);
     std::fill (fftData.begin() + N, fftData.end(), 0.0f);
@@ -691,20 +826,24 @@ void KeyBadge::analyse()
     for (int bin = 1; bin < N / 2; ++bin)
     {
         const double f = (double) bin * sr / (double) N;
-        if (f < 65.0) continue;
+        if (f < 55.0) continue;
         if (f > 2000.0) break;
         const double midi = 69.0 + 12.0 * std::log2 (f / 440.0);
         const double r = std::round (midi);
         if (std::abs (midi - r) > 0.35) continue;
         const int pc = (((int) r) % 12 + 12) % 12;
-        c[(size_t) pc] += std::sqrt (fftData[(size_t) bin]);
+        c[(size_t) pc] += std::sqrt (fftData[(size_t) bin]) * (f < 300.0 ? 1.3f : 1.0f);
     }
 
     float total = 0.0f;
     for (auto v : c) total += v;
     if (total <= 0.0f) return;
+
+    // acumulacion larga: el resultado es el tono de la cancion, no el del acorde de ahora
+    const float a = juce::jmax (0.04f, 1.0f / (float) (observations + 1));
     for (size_t i = 0; i < 12; ++i)
-        chroma[i] = chroma[i] * 0.5f + (c[i] / total) * 0.5f;
+        longChroma[i] += (c[i] / total - longChroma[i]) * a;
+    if (observations < 1000) ++observations;
 
     static const float maj[12] = { 6.35f, 2.23f, 3.48f, 2.33f, 4.38f, 4.09f, 2.52f, 5.19f, 2.39f, 3.66f, 2.29f, 2.88f };
     static const float mnr[12] = { 6.33f, 2.68f, 3.52f, 5.38f, 2.60f, 3.53f, 2.54f, 4.75f, 3.98f, 2.69f, 3.34f, 3.17f };
@@ -712,13 +851,13 @@ void KeyBadge::analyse()
     auto corr = [this] (const float* prof, int tonic) -> float
     {
         float mx = 0.0f, my = 0.0f;
-        for (int i = 0; i < 12; ++i) { mx += chroma[(size_t) ((i + tonic) % 12)]; my += prof[i]; }
+        for (int i = 0; i < 12; ++i) { mx += longChroma[(size_t) ((i + tonic) % 12)]; my += prof[i]; }
         mx /= 12.0f; my /= 12.0f;
         float num = 0.0f, dx = 0.0f, dy = 0.0f;
         for (int i = 0; i < 12; ++i)
         {
-            const float a = chroma[(size_t) ((i + tonic) % 12)] - mx, bb = prof[i] - my;
-            num += a * bb; dx += a * a; dy += bb * bb;
+            const float aa = longChroma[(size_t) ((i + tonic) % 12)] - mx, bb = prof[i] - my;
+            num += aa * bb; dx += aa * aa; dy += bb * bb;
         }
         return (dx > 0.0f && dy > 0.0f) ? num / std::sqrt (dx * dy) : 0.0f;
     };
@@ -732,16 +871,30 @@ void KeyBadge::analyse()
         if (sm > best) { best = sm; bk = 12 + t; }
     }
 
-    if (bestKey < 0 || bk == bestKey)
-        bestKey = bk;
-    else
+    if (bestKey < 0)
+    {
+        if (observations >= 3) bestKey = bk;
+    }
+    else if (bk != bestKey)
     {
         const float cur = (bestKey < 12) ? corr (maj, bestKey) : corr (mnr, bestKey - 12);
-        if (best > cur + 0.04f) bestKey = bk;
+        // la relativa (Am <-> C) comparte notas: solo se cambia hacia ella con una diferencia muy clara
+        const int relative = (bestKey < 12) ? 12 + (bestKey + 9) % 12 : (bestKey - 12 + 3) % 12;
+        const float margin = (bk == relative) ? 0.25f : 0.08f;
+        if (best > cur + margin)
+        {
+            if (bk == candidate) ++candCount; else { candidate = bk; candCount = 1; }
+            if (candCount >= 4) { bestKey = bk; candidate = -1; candCount = 0; }
+        }
+        else { candidate = -1; candCount = 0; }
     }
+    else { candidate = -1; candCount = 0; }
 
-    static const char* names[12] = { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
-    text = (bestKey < 12) ? juce::String (names[bestKey]) : juce::String (names[bestKey - 12]) + "m";
+    if (bestKey >= 0)
+    {
+        static const char* names[12] = { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
+        text = (bestKey < 12) ? juce::String (names[bestKey]) : juce::String (names[bestKey - 12]) + "m";
+    }
     repaint();
 }
 
@@ -764,7 +917,7 @@ void KeyBadge::paint (juce::Graphics& g)
 
 // ------------------------------------------------------------------ MainPanel (sidechain)
 MainPanel::MainPanel (OdStartProcessor& p)
-    : proc (p), curve (p),
+    : proc (p), curve (p, 0, false),
       lengthPills (p.apvts, "length", juce::StringArray { "1/8", "1/4", "1/2", "1/1" }),
       modePills   (p.apvts, "mode",   juce::StringArray { "SYNC", "AUDIO" }),
       keyBadge (p), shapePanel (p),
@@ -841,11 +994,11 @@ void MainPanel::paint (juce::Graphics& g)
     g.setGradientFill (juce::ColourGradient (Theme::bgTop, 0.0f, 0.0f, Theme::bg, 0.0f, (float) getHeight(), false));
     g.fillAll();
 
-    drawGraffitiTitle (g, { 22.0f, 14.0f, 270.0f, 84.0f });
+    drawThinTitle (g, "FRISAO SIDE", { 26.0f, 24.0f, 252.0f, 34.0f }, false, Theme::accent);
 
     g.setFont (boldFont (11.0f));
     g.setColour (Theme::accent);
-    g.drawText ("VOLUME SHAPER", juce::Rectangle<float> (26.0f, 90.0f, 200.0f, 14.0f), juce::Justification::centredLeft);
+    g.drawText ("VOLUME SHAPER", juce::Rectangle<float> (26.0f, 66.0f, 200.0f, 14.0f), juce::Justification::centredLeft);
 }
 
 void MainPanel::resized()
@@ -879,12 +1032,31 @@ void MainPanel::resized()
     depth.setBounds (depthCol);
 
     left.removeFromLeft (6);
-    texBtn.setBounds (left.removeFromTop (60).withTrimmedTop (10));
+    // altura suficiente para el boton y su texto de estado debajo
+    texBtn.setBounds (left.removeFromTop (66).withTrimmedTop (4));
 }
 
-// ------------------------------------------------------------------ TexturePage
+// ------------------------------------------------------------------ TexturePage (FRISAO TEXTURE)
+static juce::String fmtPct (double v) { return juce::String (juce::roundToInt (v * 100.0)) + "%"; }
+
+static juce::String fmtMs (double sec)
+{
+    return sec >= 1.0 ? juce::String (sec, 2) + " s" : juce::String (juce::roundToInt (sec * 1000.0)) + " ms";
+}
+
 TexturePage::TexturePage (OdStartProcessor& p)
-    : proc (p), wave (p)
+    : proc (p), wave (p),
+      quantPills (p.apvts, "grquant", juce::StringArray { "OFF", "TRANS", "GRID" }, Theme::texture, 11.0f),
+      dirPills   (p.apvts, "grdir",   juce::StringArray { "FWD", "REV", "RND" },   Theme::texture, 11.0f),
+      shapePills (p.apvts, "grshape", juce::StringArray { "HANN", "TRI", "PERC" }, Theme::texture, 10.0f),
+      fxTabs (juce::StringArray { "SAT", "CRUSH", "SPACE", "GLITCH", "FILTER" }, Theme::texture, 10.5f),
+      satType (p.apvts, "sattype", juce::StringArray { "SOFT", "HARD", "FOLD" }, Theme::texture, 11.0f),
+      dlyTime (p.apvts, "dlytime", juce::StringArray { "1/16", "1/8", "1/8.", "1/4" }, Theme::texture, 11.0f),
+      glRate  (p.apvts, "glrate",  juce::StringArray { "1/16", "1/8", "1/4", "1/2" }, Theme::texture, 11.0f),
+      fltType (p.apvts, "flttype", juce::StringArray { "LP", "BP", "HP" }, Theme::texture, 11.0f),
+      curveTabs (juce::StringArray { "INTENSITY", "FILTER", "PITCH" }, Theme::texture, 11.0f),
+      chips (juce::StringArray { "FLAT", "RISE", "FALL", "PULSE", "WAVE" }, Theme::texture, 11.0f, true),
+      curveView (p, 1, true)
 {
     setLookAndFeel (&laf);
 
@@ -892,69 +1064,179 @@ TexturePage::TexturePage (OdStartProcessor& p)
     backBtn.onClick = [this] { if (onBack) onBack(); };
     addAndMakeVisible (wave);
     addAndMakeVisible (onBtn);
-    addAndMakeVisible (satBtn);
-    addAndMakeVisible (crushBtn);
+
+    // ---- barra superior
+    initKnob (kInt,      "texamt",  "INTENSITY", true, nullptr, true);
+    initKnob (kFeedback, "dlyfb",   "FEEDBACK",  true, nullptr, true);
+    initKnob (kVolume,   "texvol",  "VOLUME",    true, nullptr, true);
+    initKnob (kMix,      "texmix",  "MIX",       true, nullptr, true);
+
+    // ---- CAPTURE
+    initToggle (granOn, aGran, "gran");
+    initKnob (kOffset, "groffset", "OFFSET", false,
+              [] (double v) { return fmtMs (0.02 * std::pow (75.0, v)); }, false);
+    addAndMakeVisible (quantPills);
+
+    // ---- RELEASE
+    initToggle (freezeBtn, aFreeze, "grfreeze");
+    initKnob (kDens, "grdens", "DENSITY", false,
+              [] (double v) { return juce::String (juce::roundToInt (2.0 * std::pow (30.0, v))) + " /s"; }, false);
+    initKnob (kSize, "grsize", "SIZE", false,
+              [] (double v) { return fmtMs (0.015 * std::pow (33.3, v)); }, false);
+    initKnob (kPitch, "grpitch", "PITCH", false,
+              [] (double v) { const int s = juce::roundToInt (v); return (s > 0 ? "+" : "") + juce::String (s) + " st"; }, false);
+    initKnob (kWidth,  "grwidth",  "WIDTH",  true, nullptr, true);
+    initKnob (kRandom, "grspread", "RANDOM", true, nullptr, true);
+    addAndMakeVisible (dirPills);
+    addAndMakeVisible (shapePills);
+
+    // ---- FX
+    addAndMakeVisible (fxTabs);
+    fxTabs.isLit = [this] (int i)
+    {
+        static const char* ids[5] = { "sat", "crush", "rev", "glitch", "flt" };
+        if (i == 2)
+            return proc.apvts.getRawParameterValue ("rev")->load() > 0.5f || proc.apvts.getRawParameterValue ("dly")->load() > 0.5f;
+        return proc.apvts.getRawParameterValue (ids[i])->load() > 0.5f;
+    };
+    fxTabs.onChange = [this] (int i) { selectFxTab (i); };
+
+    initToggle (satOn,    aSat,       "sat");
+    initToggle (crushOn,  aCrush,     "crush");
+    initToggle (revOn,    aRev,       "rev");
+    initToggle (revFreeze, aRevFreeze, "revfreeze");
+    initToggle (dlyOn,    aDly,       "dly");
+    initToggle (glitchOn, aGlitch,    "glitch");
+    initToggle (fltOn,    aFlt,       "flt");
+    for (auto* t : { &satOn, &crushOn, &revOn, &dlyOn, &glitchOn, &fltOn })
+        t->onStateChange = [this] { fxTabs.repaint(); };
+
+    initKnob (kDrive, "satdrive", "DRIVE", false, nullptr, true);
+    initKnob (kTone,  "sattone",  "TONE",  false, nullptr, true);
+    initKnob (kBits,  "crushbits", "BITS", false,
+              [] (double v) { return juce::String (juce::roundToInt (12.0 - v * 9.0)) + " bit"; }, false);
+    initKnob (kRate,  "crushrate", "RATE", false,
+              [] (double v) { return "1/" + juce::String (1 + juce::roundToInt (v * 15.0)); }, false);
+    initKnob (kRevSize, "revsize", "SIZE", true, nullptr, true);
+    initKnob (kRevDamp, "revdamp", "DAMP", true, nullptr, true);
+    initKnob (kRevMix,  "revmix",  "REV MIX", true, nullptr, true);
+    initKnob (kDlyMix,  "dlymix",  "DLY MIX", true, nullptr, true);
+    initKnob (kGlProb,  "glprob",  "CHANCE", false, nullptr, true);
+    initKnob (kGlReps,  "glrep",   "REPEATS", false,
+              [] (double v) { static const int r[6] = { 1, 2, 3, 4, 6, 8 }; return "x" + juce::String (r[juce::jlimit (0, 5, juce::roundToInt (v * 5.0))]); }, false);
+    initKnob (kGlRev,   "glrev",   "REVERSE", false, nullptr, true);
+    initKnob (kCut, "fltcut", "CUTOFF", false,
+              [] (double v) { const double f = 80.0 * std::pow (200.0, v); return f >= 1000.0 ? juce::String (f / 1000.0, 1) + " k" : juce::String (juce::roundToInt (f)) + " Hz"; }, false);
+    initKnob (kRes, "fltres", "RESO", false, nullptr, true);
+
+    addAndMakeVisible (satType);
+    addAndMakeVisible (dlyTime);
+    addAndMakeVisible (glRate);
+    addAndMakeVisible (fltType);
+
+    tabComps[0] = std::vector<juce::Component*> { &satOn, &satType, &kDrive.s, &kDrive.l, &kTone.s, &kTone.l };
+    tabComps[1] = std::vector<juce::Component*> { &crushOn, &kBits.s, &kBits.l, &kRate.s, &kRate.l };
+    tabComps[2] = std::vector<juce::Component*> { &revOn, &revFreeze, &kRevSize.s, &kRevSize.l, &kRevDamp.s, &kRevDamp.l, &kRevMix.s, &kRevMix.l,
+                    &dlyOn, &dlyTime, &kDlyMix.s, &kDlyMix.l };
+    tabComps[3] = std::vector<juce::Component*> { &glitchOn, &glRate, &kGlProb.s, &kGlProb.l, &kGlReps.s, &kGlReps.l, &kGlRev.s, &kGlRev.l };
+    tabComps[4] = std::vector<juce::Component*> { &fltOn, &fltType, &kCut.s, &kCut.l, &kRes.s, &kRes.l };
+
+    // ---- funciones (curvas de textura)
+    addAndMakeVisible (curveTabs);
+    addAndMakeVisible (chips);
     addAndMakeVisible (followBtn);
-
-    setupKnob (intensity, false);
-    setupKnob (texMix, false);
-    setupKnob (drive, true);
-    setupKnob (bits, true);
-    setupKnob (rate, true);
-
-    setupLabel (lInt, "INTENSITY");
-    setupLabel (lMixL, "MIX");
-    setupLabel (lDrive, "DRIVE");
-    setupLabel (lBits, "BITS");
-    setupLabel (lRate, "RATE");
+    addAndMakeVisible (curveView);
+    curveTabs.onChange = [this] (int i) { selectCurve (i); };
+    chips.onChange = [this] (int kind)
+    {
+        proc.setTexNodes (curveSel, OdStartProcessor::texPresetNodes (kind, OdStartProcessor::texCurveDefault (curveSel)));
+    };
 
     auto& a = proc.apvts;
-    aInt    = std::make_unique<SA> (a, "texamt", intensity);
-    aMix    = std::make_unique<SA> (a, "texmix", texMix);
-    aDrive  = std::make_unique<SA> (a, "satdrive", drive);
-    aBits   = std::make_unique<SA> (a, "crushbits", bits);
-    aRate   = std::make_unique<SA> (a, "crushrate", rate);
     aOn     = std::make_unique<BA> (a, "texture", onBtn);
-    aSat    = std::make_unique<BA> (a, "sat", satBtn);
-    aCrush  = std::make_unique<BA> (a, "crush", crushBtn);
     aFollow = std::make_unique<BA> (a, "texfollow", followBtn);
 
-    auto pct = [] (double v) { return juce::String (juce::roundToInt (v * 100.0)) + "%"; };
-    auto fromNum = [] (const juce::String& t) { return t.retainCharacters ("0123456789.").getDoubleValue(); };
-    drive.textFromValueFunction = pct;
-    drive.valueFromTextFunction = [fromNum] (const juce::String& t) { return fromNum (t) / 100.0; };
-    bits.textFromValueFunction  = [] (double v) { return juce::String (juce::roundToInt (12.0 - v * 9.0)) + " bit"; };
-    bits.valueFromTextFunction  = [fromNum] (const juce::String& t) { return juce::jlimit (0.0, 1.0, (12.0 - fromNum (t)) / 9.0); };
-    rate.textFromValueFunction  = [] (double v) { return "1/" + juce::String (1 + juce::roundToInt (v * 15.0)); };
-    rate.valueFromTextFunction  = [fromNum] (const juce::String& t) { return juce::jlimit (0.0, 1.0, (fromNum (t) - 1.0) / 15.0); };
-    drive.updateText(); bits.updateText(); rate.updateText();
+    for (auto* c : std::initializer_list<juce::Component*> {
+             &kInt.s, &kInt.l, &kFeedback.s, &kFeedback.l, &kVolume.s, &kVolume.l, &kMix.s, &kMix.l,
+             &granOn, &kOffset.s, &kOffset.l, &quantPills, &freezeBtn,
+             &kDens.s, &kDens.l, &kSize.s, &kSize.l, &kPitch.s, &kPitch.l, &kWidth.s, &kWidth.l,
+             &kRandom.s, &kRandom.l, &dirPills, &shapePills, &followBtn, &curveView, &curveTabs, &chips })
+        allControls.push_back (c);
+    for (auto& tc : tabComps)
+        for (auto* c : tc)
+            allControls.push_back (c);
 
     onBtn.onStateChange = [this] { updateDim(); };
+    selectFxTab (0);
+    selectCurve (0);
     updateDim();
 }
 
-void TexturePage::setupKnob (juce::Slider& s, bool withText)
+void TexturePage::initKnob (Knob& k, const juce::String& id, const juce::String& label, bool isSmall,
+                            std::function<juce::String (double)> fmt, bool pct)
 {
-    s.setSliderStyle (juce::Slider::RotaryHorizontalVerticalDrag);
-    s.setTextBoxStyle (withText ? juce::Slider::TextBoxBelow : juce::Slider::NoTextBox, false, 110, 24);
-    addAndMakeVisible (s);
+    k.s.setName (isSmall ? "small" : "big");
+    k.s.setSliderStyle (juce::Slider::RotaryHorizontalVerticalDrag);
+    k.s.setTextBoxStyle (juce::Slider::TextBoxBelow, false, isSmall ? 70 : 84, isSmall ? 14 : 18);
+    addAndMakeVisible (k.s);
+
+    k.l.setText (label, juce::dontSendNotification);
+    k.l.setJustificationType (juce::Justification::centred);
+    k.l.setFont (boldFont (isSmall ? 10.0f : 11.0f));
+    k.l.setColour (juce::Label::textColourId, Theme::texture.dim);
+    addAndMakeVisible (k.l);
+
+    k.att = std::make_unique<SA> (proc.apvts, id, k.s);
+
+    if (pct)
+    {
+        k.s.textFromValueFunction = fmtPct;
+        k.s.valueFromTextFunction = [] (const juce::String& t) { return t.retainCharacters ("0123456789.").getDoubleValue() / 100.0; };
+    }
+    else if (fmt != nullptr)
+    {
+        k.s.textFromValueFunction = fmt;
+        k.s.setTextBoxIsEditable (false);
+    }
+    k.s.updateText();
 }
 
-void TexturePage::setupLabel (juce::Label& l, const juce::String& t)
+void TexturePage::initToggle (juce::ToggleButton& b, std::unique_ptr<BA>& att, const juce::String& id)
 {
-    l.setText (t, juce::dontSendNotification);
-    l.setJustificationType (juce::Justification::centred);
-    l.setFont (boldFont (11.0f));
-    l.setColour (juce::Label::textColourId, Theme::texture.dim);
-    addAndMakeVisible (l);
+    addAndMakeVisible (b);
+    att = std::make_unique<BA> (proc.apvts, id, b);
+}
+
+void TexturePage::selectFxTab (int t)
+{
+    fxTab = t;
+    for (int i = 0; i < 5; ++i)
+        for (auto* c : tabComps[i])
+            c->setVisible (i == t);
+    fxTabs.repaint();
+}
+
+void TexturePage::selectCurve (int i)
+{
+    static const char* captions[3] = { "INTENSITY over the cycle: up = more texture",
+                                       "FILTER over the cycle: middle = no change",
+                                       "PITCH over the cycle: middle = no change" };
+    curveSel = juce::jlimit (0, 2, i);
+    curveView.setWhich (curveSel + 1);
+    curveView.setCaption (captions[curveSel]);
 }
 
 void TexturePage::updateDim()
 {
     const float al = onBtn.getToggleState() ? 1.0f : 0.4f;
-    for (auto* c : std::initializer_list<juce::Component*> { &satBtn, &crushBtn, &followBtn, &intensity, &texMix,
-                                                              &drive, &bits, &rate })
+    for (auto* c : allControls)
         c->setAlpha (al);
+}
+
+void TexturePage::placeKnob (Knob& k, int x, int y, int w, int h)
+{
+    k.l.setBounds (x, y, w, 12);
+    k.s.setBounds (x, y + 12, w, h - 12);
 }
 
 void TexturePage::paint (juce::Graphics& g)
@@ -963,72 +1245,103 @@ void TexturePage::paint (juce::Graphics& g)
     g.setGradientFill (juce::ColourGradient (P.bgTop, 0.0f, 0.0f, P.bg, 0.0f, (float) getHeight(), false));
     g.fillAll();
 
-    // titulo
-    g.setFont (italicFont (30.0f));
-    g.setColour (Theme::accent);
-    g.drawText ("TEXTURAS", juce::Rectangle<int> (303, 12, 300, 38), juce::Justification::centred);
-    g.setColour (juce::Colours::white);
-    g.drawText ("TEXTURAS", juce::Rectangle<int> (300, 9, 300, 38), juce::Justification::centred);
+    drawThinTitle (g, "FRISAO TEXTURE", { 240.0f, 10.0f, 420.0f, 32.0f }, true, Theme::accent);
 
-    auto panel = [&] (juce::Rectangle<float> r, float alpha)
+    auto panel = [&] (juce::Rectangle<float> r)
     {
-        g.setColour (P.panel.withAlpha (alpha));
+        g.setColour (P.panel);
         g.fillRoundedRectangle (r, 14.0f);
-        g.setColour (P.border.withAlpha (alpha));
+        g.setColour (P.border);
         g.drawRoundedRectangle (r.reduced (0.5f), 14.0f, 1.2f);
     };
-    panel ({ 22.0f, 56.0f, 856.0f, 72.0f }, 1.0f);
-    panel ({ 22.0f, 136.0f, 420.0f, 276.0f }, 1.0f);
-    panel ({ 458.0f, 136.0f, 420.0f, 276.0f }, 1.0f);
+    panel ({ 22.0f, 50.0f, 856.0f, 70.0f });
+    panel ({ 22.0f, 126.0f, 170.0f, 208.0f });
+    panel ({ 202.0f, 126.0f, 364.0f, 208.0f });
+    panel ({ 576.0f, 126.0f, 302.0f, 208.0f });
 
-    g.setFont (boldFont (14.0f));
-    g.setColour (P.text);
-    g.drawText ("SATURATION", juce::Rectangle<int> (40, 150, 240, 28), juce::Justification::centredLeft);
-    g.drawText ("CRUSH", juce::Rectangle<int> (476, 150, 240, 28), juce::Justification::centredLeft);
-
-    g.setFont (boldFont (12.0f));
-    g.setColour (P.dim);
-    g.drawText ("La textura aparece donde la curva baja el volumen.", juce::Rectangle<int> (228, 424, 560, 34),
-                juce::Justification::centredLeft);
-
-    // proximamente
-    const char* names[4] = { "GLITCH", "REVERB", "DELAY", "FILTER" };
-    const juce::String soon (juce::CharPointer_UTF8 ("PR\xc3\x93XIMAMENTE"));
-    for (int i = 0; i < 4; ++i)
+    auto title = [&] (const juce::String& t, float x, float y)
     {
-        const float x = 22.0f + (float) i * 217.0f;
-        panel ({ x, 472.0f, 205.0f, 86.0f }, 0.55f);
-        g.setFont (boldFont (14.0f));
+        g.setFont (boldFont (12.0f));
+        g.setColour (Theme::sky);
+        g.drawText (t, juce::Rectangle<float> (x, y, 130.0f, 16.0f), juce::Justification::centredLeft);
+    };
+    auto smallText = [&] (const juce::String& t, float x, float y, float w)
+    {
+        g.setFont (boldFont (10.0f));
         g.setColour (P.dim);
-        g.drawText (names[i], juce::Rectangle<float> (x + 16.0f, 488.0f, 170.0f, 22.0f), juce::Justification::centredLeft);
-        g.setFont (boldFont (11.0f));
-        g.setColour (Theme::accent.withAlpha (0.8f));
-        g.drawText (soon, juce::Rectangle<float> (x + 16.0f, 516.0f, 170.0f, 18.0f), juce::Justification::centredLeft);
-    }
+        g.drawText (t, juce::Rectangle<float> (x, y, w, 14.0f), juce::Justification::centred);
+    };
+    title ("CAPTURE", 36.0f, 134.0f);
+    smallText ("QUANTIZE", 32.0f, 272.0f, 130.0f);
+    title ("RELEASE", 216.0f, 134.0f);
+    smallText ("DIRECTION", 336.0f, 274.0f, 112.0f);
+    smallText ("SHAPE", 450.0f, 274.0f, 112.0f);
 }
 
 void TexturePage::resized()
 {
-    backBtn.setBounds (22, 12, 150, 34);
-    onBtn.setBounds (758, 12, 120, 34);
+    backBtn.setBounds (22, 10, 150, 32);
+    onBtn.setBounds (758, 10, 120, 32);
 
-    intensity.setBounds (28, 60, 60, 52);
-    lInt.setBounds (14, 111, 88, 14);
-    texMix.setBounds (812, 60, 60, 52);
-    lMixL.setBounds (810, 111, 64, 14);
-    wave.setBounds (116, 60, 680, 64);
+    // barra superior
+    placeKnob (kInt, 30, 54, 66, 64);
+    wave.setBounds (108, 56, 536, 58);
+    placeKnob (kFeedback, 654, 54, 68, 64);
+    placeKnob (kVolume,   722, 54, 68, 64);
+    placeKnob (kMix,      790, 54, 68, 64);
 
-    satBtn.setBounds (442 - 16 - 62, 148, 62, 30);
-    lDrive.setBounds (122, 178, 220, 16);
-    drive.setBounds (122, 194, 220, 210);
+    // CAPTURE
+    granOn.setBounds (132, 130, 54, 24);
+    placeKnob (kOffset, 42, 158, 130, 108);
+    quantPills.setBounds (32, 288, 130, 28);
 
-    crushBtn.setBounds (878 - 16 - 62, 148, 62, 30);
-    lBits.setBounds (478, 178, 170, 16);
-    bits.setBounds (478, 194, 170, 210);
-    lRate.setBounds (688, 178, 170, 16);
-    rate.setBounds (688, 194, 170, 210);
+    // RELEASE
+    freezeBtn.setBounds (492, 130, 66, 24);
+    placeKnob (kDens,  212, 158, 112, 108);
+    placeKnob (kSize,  324, 158, 112, 108);
+    placeKnob (kPitch, 436, 158, 112, 108);
+    placeKnob (kWidth,  208, 270, 62, 62);
+    placeKnob (kRandom, 272, 270, 62, 62);
+    dirPills.setBounds (336, 290, 112, 26);
+    shapePills.setBounds (450, 290, 112, 26);
 
-    followBtn.setBounds (22, 424, 196, 34);
+    // FX
+    fxTabs.setBounds (584, 134, 286, 26);
+    const int bx = 586, ay = 168, kr = 212;     // ay = fila de arriba, kr = fila de knobs grandes
+    satOn.setBounds (bx, ay + 4, 54, 26);
+    satType.setBounds (bx + 62, ay + 4, 150, 26);
+    placeKnob (kDrive, bx + 20, kr, 100, 116);
+    placeKnob (kTone,  bx + 150, kr, 100, 116);
+
+    crushOn.setBounds (bx, ay + 4, 54, 26);
+    placeKnob (kBits, bx + 20, kr, 100, 116);
+    placeKnob (kRate, bx + 150, kr, 100, 116);
+
+    revOn.setBounds (bx, ay + 2, 54, 24);
+    revFreeze.setBounds (bx, ay + 30, 54, 24);
+    placeKnob (kRevSize, bx + 62, ay, 72, 76);
+    placeKnob (kRevDamp, bx + 138, ay, 72, 76);
+    placeKnob (kRevMix,  bx + 214, ay, 72, 76);
+    dlyOn.setBounds (bx, ay + 96, 54, 26);
+    dlyTime.setBounds (bx + 62, ay + 96, 140, 26);
+    placeKnob (kDlyMix, bx + 214, ay + 82, 72, 76);
+
+    glitchOn.setBounds (bx, ay + 4, 54, 26);
+    glRate.setBounds (bx + 62, ay + 4, 170, 26);
+    placeKnob (kGlProb, bx + 4,   kr, 84, 116);
+    placeKnob (kGlReps, bx + 100, kr, 84, 116);
+    placeKnob (kGlRev,  bx + 196, kr, 84, 116);
+
+    fltOn.setBounds (bx, ay + 4, 54, 26);
+    fltType.setBounds (bx + 62, ay + 4, 130, 26);
+    placeKnob (kCut, bx + 20,  kr, 100, 116);
+    placeKnob (kRes, bx + 150, kr, 100, 116);
+
+    // funciones
+    curveTabs.setBounds (22, 342, 350, 26);
+    chips.setBounds (382, 342, 376, 26);
+    followBtn.setBounds (768, 342, 110, 26);
+    curveView.setBounds (22, 374, 856, 192);
 }
 
 // ------------------------------------------------------------------ Editor

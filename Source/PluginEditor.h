@@ -1,6 +1,8 @@
 #pragma once
 #include "PluginProcessor.h"
 #include <functional>
+#include <memory>
+#include <vector>
 
 // ======================= PALETAS DE COLOR =======================
 struct Palette
@@ -25,7 +27,7 @@ namespace Theme
     // pantalla de sidechain: predomina el violeta
     inline const Palette sidechain { bg, bgTop, panel, juce::Colour (0xff120c22), juce::Colour (0xff3b2f5e),
                                      accent, accent2, text, dim, juce::Colour (0xff2a2142),
-                                     juce::Colour (0xff151026), juce::Colours::white };
+                                     juce::Colour (0xff151026), juce::Colour (0xffffffff) };
     // pantalla de texturas: predomina el azul cielo, el violeta sigue presente
     inline const Palette texture   { juce::Colour (0xff06122a), juce::Colour (0xff0a1d3f), juce::Colour (0xff0a1a36),
                                      juce::Colour (0xff0b1f40), juce::Colour (0xff2a4a7a),
@@ -63,20 +65,43 @@ private:
     Palette pal;
 };
 
+// Grupo de pildoras ligado a un parametro de tipo lista
 class PillGroup : public juce::Component
 {
 public:
-    PillGroup (juce::AudioProcessorValueTreeState&, const juce::String& paramId, const juce::StringArray& labels);
+    PillGroup (juce::AudioProcessorValueTreeState&, const juce::String& paramId, const juce::StringArray& labels,
+               const Palette& p = Theme::sidechain, float fontSize = 13.0f);
     void paint (juce::Graphics&) override;
     void mouseDown (const juce::MouseEvent&) override;
 private:
     juce::RangedAudioParameter& param;
     juce::StringArray labels;
+    Palette pal;
+    float fontSize;
     int selected = 0;
     juce::ParameterAttachment attach;
 };
 
-// Fila SAVE / flechas pequenas / nombre + rejilla 2x8 de formas
+// Pestanas (no ligadas a parametros). momentary = actua como botones sueltos.
+class TabStrip : public juce::Component
+{
+public:
+    TabStrip (const juce::StringArray& labels, const Palette& p, float fontSize = 11.0f, bool momentary = false);
+    void paint (juce::Graphics&) override;
+    void mouseDown (const juce::MouseEvent&) override;
+    void setSelected (int i);
+    int getSelected() const { return selected; }
+    std::function<void (int)> onChange;
+    std::function<bool (int)> isLit;
+private:
+    juce::StringArray labels;
+    Palette pal;
+    float fontSize;
+    bool momentary;
+    int selected = 0;
+};
+
+// Fila SAVE / GUARDADOS / flechas / nombre + rejilla 2x8 de formas
 class ShapePanel : public juce::Component, private juce::Timer
 {
 public:
@@ -89,22 +114,25 @@ private:
     void setShape (int i);
     void step (int d) { setShape (((selected + d) % 16 + 16) % 16); }
     void askSaveName();
-    void showPresetMenu();
+    void showPresetMenu (juce::Rectangle<int> target);
 
     OdStartProcessor& proc;
     juce::RangedAudioParameter& param;
     juce::StringArray names;
-    int selected = 3;
+    int selected = OdStartProcessor::discoShape;
     juce::ParameterAttachment attach;
     juce::String presetName;
-    juce::Rectangle<int> saveRect, prevRect, nextRect, nameRect, cellRects[16];
+    juce::Rectangle<int> saveRect, usbRect, prevRect, nextRect, nameRect, cellRects[16];
 };
 
-// Curva editable + onda real del audio
+// Curva editable + onda real del audio.
+// which: 0 = curva de volumen (sidechain), 1..3 = curvas de textura (intensidad, filtro, pitch)
 class CurveView : public juce::Component, private juce::Timer
 {
 public:
-    explicit CurveView (OdStartProcessor& p) : proc (p), nodes (p.getCurveNodes()) { startTimerHz (30); }
+    CurveView (OdStartProcessor& p, int whichCurve, bool texStyleColours);
+    void setWhich (int w);
+    void setCaption (const juce::String& c) { caption = c; repaint(); }
     void paint (juce::Graphics&) override;
     void mouseDown (const juce::MouseEvent&) override;
     void mouseDrag (const juce::MouseEvent&) override;
@@ -116,8 +144,13 @@ private:
     juce::Point<float> toScreen (juce::Point<float> p) const;
     juce::Point<float> toNorm (juce::Point<float> s) const;
     int hitNode (juce::Point<float> s) const;
+    OdStartProcessor::Nodes fetch() const;
+    void store (const OdStartProcessor::Nodes&);
 
     OdStartProcessor& proc;
+    int which;
+    bool texStyle;
+    juce::String caption;
     OdStartProcessor::Nodes nodes;
     int dragIndex = -1;
 };
@@ -133,6 +166,7 @@ private:
     OdStartProcessor& proc;
 };
 
+// Detector de tonalidad estable (tono de la cancion, no de cada acorde)
 class KeyBadge : public juce::Component, private juce::Timer
 {
 public:
@@ -147,13 +181,14 @@ private:
     juce::dsp::WindowingFunction<float> window { (size_t) OdStartProcessor::keyBufSize,
                                                  juce::dsp::WindowingFunction<float>::hann };
     std::vector<float> fftData = std::vector<float> ((size_t) (2 * OdStartProcessor::keyBufSize), 0.0f);
-    std::array<float, 12> chroma {};
+    std::array<float, 12> longChroma {};
+    int observations = 0;
     juce::String text = "--";
     int bestKey = -1;
-    int silentCount = 0;
+    int candidate = -1, candCount = 0;
 };
 
-// ----------------------- pantalla 1: SIDECHAIN -----------------------
+// ----------------------- pantalla 1: SIDECHAIN (FRISAO SIDE) -----------------------
 class MainPanel : public juce::Component
 {
 public:
@@ -186,7 +221,7 @@ private:
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (MainPanel)
 };
 
-// ----------------------- pantalla 2: TEXTURAS -----------------------
+// ----------------------- pantalla 2: TEXTURAS (FRISAO TEXTURE) -----------------------
 class TexturePage : public juce::Component
 {
 public:
@@ -199,20 +234,57 @@ private:
     using SA = juce::AudioProcessorValueTreeState::SliderAttachment;
     using BA = juce::AudioProcessorValueTreeState::ButtonAttachment;
 
-    void setupKnob (juce::Slider&, bool withText);
-    void setupLabel (juce::Label&, const juce::String&);
+    struct Knob
+    {
+        juce::Slider s;
+        juce::Label l;
+        std::unique_ptr<SA> att;
+    };
+
+    void initKnob (Knob&, const juce::String& id, const juce::String& label, bool isSmall,
+                   std::function<juce::String (double)> fmt, bool pct);
+    void initToggle (juce::ToggleButton&, std::unique_ptr<BA>&, const juce::String& id);
+    void selectFxTab (int t);
+    void selectCurve (int i);
     void updateDim();
+    static void placeKnob (Knob&, int x, int y, int w, int h);
 
     NeonLookAndFeel laf { Theme::texture };
     OdStartProcessor& proc;
     PillButton backBtn { "SIDECHAIN", Theme::accent, -1, false, Theme::texture };
     WaveStrip wave;
-    juce::ToggleButton onBtn { "ON" }, satBtn { "ON" }, crushBtn { "ON" }, followBtn { "FOLLOW CURVE" };
-    juce::Slider intensity, texMix, drive, bits, rate;
-    juce::Label lInt, lMixL, lDrive, lBits, lRate;
+    juce::ToggleButton onBtn { "ON" };
 
-    std::unique_ptr<SA> aInt, aMix, aDrive, aBits, aRate;
-    std::unique_ptr<BA> aOn, aSat, aCrush, aFollow;
+    // barra superior
+    Knob kInt, kFeedback, kVolume, kMix;
+
+    // CAPTURE
+    juce::ToggleButton granOn { "ON" };
+    Knob kOffset;
+    PillGroup quantPills;
+
+    // RELEASE
+    juce::ToggleButton freezeBtn { "FREEZE" };
+    Knob kDens, kSize, kPitch, kWidth, kRandom;
+    PillGroup dirPills, shapePills;
+
+    // FX (pestanas SAT / CRUSH / SPACE / GLITCH / FILTER)
+    TabStrip fxTabs;
+    int fxTab = 0;
+    juce::ToggleButton satOn { "ON" }, crushOn { "ON" }, revOn { "REV" }, revFreeze { "FRZ" }, dlyOn { "DLY" },
+                       glitchOn { "ON" }, fltOn { "ON" };
+    Knob kDrive, kTone, kBits, kRate, kRevSize, kRevDamp, kRevMix, kDlyMix, kGlProb, kGlReps, kGlRev, kCut, kRes;
+    PillGroup satType, dlyTime, glRate, fltType;
+    std::vector<juce::Component*> tabComps[5];
+    std::vector<juce::Component*> allControls;
+
+    // funciones (curvas de textura)
+    TabStrip curveTabs, chips;
+    juce::ToggleButton followBtn { "SEGUIR" };
+    CurveView curveView;
+    int curveSel = 0;
+
+    std::unique_ptr<BA> aOn, aGran, aFreeze, aSat, aCrush, aRev, aRevFreeze, aDly, aGlitch, aFlt, aFollow;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (TexturePage)
 };

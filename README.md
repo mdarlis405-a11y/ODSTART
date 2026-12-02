@@ -1,18 +1,14 @@
-# ODSTART
+# ODSTART (FRISAO SIDE + FRISAO TEXTURE)
 
-## Opcion A: compilar en tu ordenador
-Requisitos: CMake 3.22+, compilador C++17 (Xcode / Visual Studio) e internet.
+## Actualizar el plugin en tu Mac (GitHub)
+1. En tu repositorio de GitHub: Add file > Upload files.
+2. Arrastra la carpeta `Source` (con sus 6 archivos) y `CMakeLists.txt` de este zip. Confirma que reemplazas los archivos.
+3. Commit changes.
+4. Pestana Actions: espera a que termine la compilacion (circulo verde) y descarga el artefacto.
+5. Copia el `.vst3` a /Library/Audio/Plug-Ins/VST3 (reemplaza el anterior) y reescanea en FL Studio.
 
-    cmake -B build
-    cmake --build build --config Release
-
-El plugin queda en build/ODSTART_artefacts/.
-
-## Opcion B: compilar automaticamente en GitHub (sin instalar nada)
-1. Crea un repositorio en github.com y sube todo el contenido de esta carpeta
-   (incluida la carpeta oculta .github).
-2. Ve a la pestana "Actions" y espera a que termine "Compilar ODSTART".
-3. Entra en la ejecucion y descarga "ODSTART-windows-latest" o "ODSTART-macos-latest".
-4. Copia el .vst3 a:
-   - Windows: C:\Program Files\Common Files\VST3
-   - Mac: /Library/Audio/Plug-Ins/VST3 (y .component en /Library/Audio/Plug-Ins/Components)
+## Archivos
+- Source/PluginProcessor.*  : audio (sidechain, curvas, presets)
+- Source/TextureEngine.h    : motor de texturas (granular, glitch, saturacion, crush, filtro, delay)
+- Source/PluginEditor.*     : interfaz
+- Source/ThinFont.h         : letras finas del titulo
