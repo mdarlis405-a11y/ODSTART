@@ -256,6 +256,7 @@ private:
     juce::Colour tint;
     std::array<Particle, 70> parts;
     juce::Random rng { 99 };
+    float amount = 0.0f;
     float lvl = 0.0f, inLvl = 0.0f, spin = 0.0f;
     bool dragging = false;
 };

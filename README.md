@@ -31,3 +31,10 @@
 - Archivo resultante: FRISAO.vst3 (el proyecto de CMake sigue llamandose ODSTART para no romper tu build.yml).
 - Codigo interno nuevo (Fris): FL lo ve como plugin nuevo. Borra el ODSTART.vst3 viejo de /Library/Audio/Plug-Ins/VST3.
 - 24 sonidos de textura (reggaeton, dembow, trap, drill, R&B...).
+
+## v0.3 – motor de texturas nuevo
+- Cada circulo: el centro = sin efecto, mas lejos = mas efecto (el punto vive dentro del circulo).
+- GENERATOR (PAD / AIR / BELLS): convierte la melodia en una textura nueva que sigue sus notas y su ritmo.
+- Reverb FDN + shimmer + eco ping-pong limpio, con ducking para que cada cosa tenga su espacio.
+- Nivelador + limitador de 2 ms (latencia reportada al host): no satura.
+- 24 presets nuevos, muy distintos entre si. El parametro `deepfx` ya no se usa.

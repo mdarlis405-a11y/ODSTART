@@ -92,7 +92,8 @@ private:
         pSatType, pSatTone, pRev, pRevSize, pRevDamp, pRevMix, pRevFreeze,
         pDly, pDlyTime, pDlyFb, pDlyMix, pGlitch, pGlRate, pGlProb, pGlRep, pGlRev,
         pFlt, pFltType, pFltCut, pFltRes, pTexVol,
-        pScon, pGranAmt, pDeep, pReverse, pTuning, pShimmer, pGrFb;
+        pScon, pGranAmt, pDeep, pReverse, pTuning, pShimmer, pGrFb, pGenMode, pGenLvl, pGate, pGateRate;
+    std::array<Ptr, 8> pO {};
 
     static Nodes sanitise (const Nodes&);
 
@@ -103,6 +104,42 @@ private:
     juce::dsp::LinkwitzRileyFilter<float> xover;
     TextureEngine engine;
     SpaceFx space;
+
+    // limitador con anticipacion: nada pasa de ~-0.3 dBFS y suena transparente (sin saturar)
+    struct Limiter
+    {
+        std::vector<float> bl, br, pk;
+        int size = 1, pos = 0;
+        float g = 1.0f, aAtt = 0.1f, aRel = 0.001f;
+        void prepare (double sr, int look)
+        {
+            size = look + 1;
+            bl.assign ((size_t) size, 0.0f); br = bl; pk = bl;
+            pos = 0; g = 1.0f;
+            aAtt = 1.0f - std::exp (-1.0f / (0.00035f * (float) sr));
+            aRel = 1.0f - std::exp (-1.0f / (0.12f * (float) sr));
+        }
+        void process (float& l, float& r, float thr)
+        {
+            const float a = std::max (std::abs (l), std::abs (r));
+            bl[(size_t) pos] = l; br[(size_t) pos] = r; pk[(size_t) pos] = a;
+            float target = 1.0f;
+            if (thr < 1.0e8f)
+            {
+                float m = 0.0f;
+                for (int i = 0; i < size; ++i) m = std::max (m, pk[(size_t) i]);
+                if (m > thr) target = thr / m;
+            }
+            g += (target - g) * (target < g ? aAtt : aRel);
+            const int o = (pos + 1) % size;
+            l = std::max (-1.0f, std::min (1.0f, bl[(size_t) o] * g));
+            r = std::max (-1.0f, std::min (1.0f, br[(size_t) o] * g));
+            pos = o;
+        }
+    };
+    Limiter limiter;
+    int lookAhead = 96;
+    float pTexS = 0.0f, pInS = 0.0f, levG = 1.0f, shLvlS = 0.0f;
     juce::AudioBuffer<float> texBuf;
 
     double sr = 44100.0;

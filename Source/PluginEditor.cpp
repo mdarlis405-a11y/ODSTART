@@ -1141,8 +1141,10 @@ void PortalOrb::setFrom (const juce::MouseEvent& e, bool begin)
     const auto d = disc();
     const float r = d.getWidth() * 0.5f;
     const auto c = d.getCentre();
-    const float x = juce::jlimit (0.0f, 1.0f, ((float) e.x - c.x) / (r * 0.82f) * 0.5f + 0.5f);
-    const float y = juce::jlimit (0.0f, 1.0f, (c.y - (float) e.y) / (r * 0.82f) * 0.5f + 0.5f);
+    float vx = ((float) e.x - c.x) / (r * 0.82f), vy = (c.y - (float) e.y) / (r * 0.82f);
+    const float len = std::sqrt (vx * vx + vy * vy);
+    if (len > 1.0f) { vx /= len; vy /= len; }          // el punto vive dentro del circulo
+    const float x = vx * 0.5f + 0.5f, y = vy * 0.5f + 0.5f;
     if (begin) { pX->beginChangeGesture(); pY->beginChangeGesture(); dragging = true; }
     pX->setValueNotifyingHost (x);
     pY->setValueNotifyingHost (y);
@@ -1158,7 +1160,7 @@ void PortalOrb::mouseDoubleClick (const juce::MouseEvent&)
     for (auto* p : { pX, pY })
     {
         p->beginChangeGesture();
-        p->setValueNotifyingHost (p->getDefaultValue());
+        p->setValueNotifyingHost (0.5f);                 // centro = sin efecto
         p->endChangeGesture();
     }
 }
@@ -1171,9 +1173,10 @@ void PortalOrb::timerCallback()
     const float il = juce::jlimit (0.0f, 1.0f, proc.uiInLevel.load() * 1.4f);
     lvl += (tl - lvl) * 0.25f;
     inLvl += (il - inLvl) * 0.25f;
-    const float y = readNorm (pY), x = readNorm (pX);
-    const float energy = on ? 0.2f + 0.8f * y * (0.4f + lvl + 0.5f * inLvl) : 0.06f;
-    spin += 0.002f + 0.01f * x * energy;
+    const float y = readNorm (pY) * 2.0f - 1.0f, x = readNorm (pX) * 2.0f - 1.0f;
+    amount = std::min (1.0f, std::sqrt (x * x + y * y));
+    const float energy = on ? 0.12f + 0.88f * amount * (0.5f + lvl + 0.5f * inLvl) : 0.06f;
+    spin += 0.002f + 0.01f * (x * 0.5f + 0.5f) * energy;
     for (auto& q : parts)
     {
         q.rad += q.speed * (0.4f + 2.6f * energy);
@@ -1188,7 +1191,7 @@ void PortalOrb::paint (juce::Graphics& g)
     const auto c = d.getCentre();
     const float R = d.getWidth() * 0.5f;
     const bool on = proc.apvts.getRawParameterValue ("texture")->load() > 0.5f;
-    const float py = readNorm (pY), px = readNorm (pX);
+    const float py = amount, px = readNorm (pX);
     const float act = on ? 1.0f : 0.4f;
 
     juce::ColourGradient bg (juce::Colour (0xff160b2e), c.x, c.y, juce::Colour (0xff05030d), c.x + R, c.y + R, true);
@@ -1388,10 +1391,10 @@ void TexPresetBar::paint (juce::Graphics& g)
 // ------------------------------------------------------------------ TexturePage (FRISAO TEXTURE)
 TexturePage::TexturePage (OdStartProcessor& p)
     : proc (p),
-      orbGran  (p, "grsize",  "granamt", "GRAIN", "SIZE  /  AMOUNT", Theme::accent),
-      orbSpace (p, "revsize", "deepfx",  "SPACE",    "ROOM  /  AMOUNT",   Theme::sky),
-      orbShine (p, "dlymix",  "shimmer", "SHINE",   "ECHO  /  SHIMMER",      Theme::skyLight),
-      orbDirt  (p, "fltcut",  "satdrive","GRIT",    "FILTER  /  DRIVE",    Theme::accent2),
+      orbGran  (p, "o1x",  "o1y", "GRAIN", "SIZE  /  DENSITY", Theme::accent),
+      orbSpace (p, "o2x", "o2y",  "SPACE",    "ROOM  /  BRIGHT",   Theme::sky),
+      orbShine (p, "o3x",  "o3y", "SHINE",   "TIME  /  ECHO-SHIMMER",      Theme::skyLight),
+      orbDirt  (p, "o4x",  "o4y","GRIT",    "LP-HP  /  CHORUS-DRIVE",    Theme::accent2),
       presetBar (p),
       tuningPills (p.apvts, "tuning", juce::StringArray { "OCT", "5TH", "MAJ", "MIN" }, Theme::sidechain, 10.5f),
       wave (p),

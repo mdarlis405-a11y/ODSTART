@@ -7,42 +7,37 @@
 #include <cstdint>
 #include <vector>
 
-// Motor de texturas (FRISAO TEXTURE):
-//   granular (captura/liberacion) -> glitch/stutter -> saturacion -> crush -> filtro -> delay
-// La reverb se aplica aparte, por bloque, en el procesador.
+// Motor de texturas v2 (FRISAO TEXTURE).
+//   entrada -> [granos afinados] + [generador que sigue la melodia] -> gate de tempo -> limpieza de graves
+//   -> chorus -> saturacion ADAA -> filtro LP/HP -> eco limpio (ping-pong, con ducking)
+// La reverb/shimmer se aplica aparte (SpaceFx) en el procesador.
 class TextureEngine
 {
 public:
     struct Params
     {
-        // granular
-        bool gran = true, freeze = false;
-        float density = 10.0f, sizeSec = 0.1f, pitchSt = 0.0f, offsetSec = 0.2f, spread = 0.3f, width = 0.7f;
-        int dir = 0, shape = 0, quant = 0;
-        float granLevel = 1.0f;   // nivel de la capa granular (macro GRANULATION)
-        float grFb = 0.0f;        // realimentacion de los granos (0..0.7)
-        int tuning = 1;           // 0 octavas, 1 quintas, 2 mayor, 3 menor
+        // granos
+        bool freeze = false;
+        float granLevel = 0.0f, density = 10.0f, sizeSec = 0.1f, pitchSt = 0.0f, offsetSec = 0.2f, spread = 0.3f,
+              width = 0.8f, grFb = 0.0f;
+        int dir = 0, shape = 0, quant = 0, tuning = 1;
         double gridSamples = 11025.0;
-        // saturacion
-        bool sat = true;
-        int satType = 0;
-        float drive = 3.0f, tone = 1.0f;
-        // crush
-        bool crush = false;
-        float crushLevels = 64.0f;
-        int crushHold = 1;
-        // filtro
-        bool flt = false;
-        int fltType = 0;
-        float fltCut = 1000.0f, fltRes = 0.3f;
-        // delay
-        bool dly = false;
-        float dlySamples = 10000.0f, dlyFb = 0.4f, dlyMix = 0.4f;
+        // generador (textura nueva que sigue el ritmo / dinamica / tono de la melodia)
+        int genMode = 0;          // 0 off, 1 pad, 2 aire, 3 campanas
+        float genLevel = 0.0f;
+        // gate de tempo
+        float gateDepth = 0.0f;
+        double gateSamples = 12000.0;
         // glitch
         bool glitch = false;
         double sliceSamples = 22050.0;
         float glProb = 0.5f, glRev = 0.3f;
         int glReps = 2;
+        // grit
+        int satType = 0;
+        float drive = 0.0f, lpHz = 20000.0f, hpHz = 20.0f, chorus = 0.0f;
+        // eco
+        float dlyMix = 0.0f, dlySamples = 10000.0f, dlyFb = 0.4f;
     };
 
     void prepare (double sampleRate)
@@ -50,9 +45,19 @@ public:
         sr = sampleRate;
         for (auto& r : ring) r.assign ((size_t) ringSize, 0.0f);
         for (auto& d : dline) d.assign ((size_t) dlySize, 0.0f);
+        for (auto& c : chBuf) c.assign (4096, 0.0f);
+        sinTab.resize (4097);
+        for (int i = 0; i <= 4096; ++i) sinTab[(size_t) i] = std::sin (6.2831853f * (float) i / 4096.0f);
         fastRel  = std::exp (-1.0f / (0.003f * (float) sr));
         slowCoef = 1.0f - std::exp (-1.0f / (0.08f * (float) sr));
-        toneA    = 1.0f - std::exp (-2.0f * 3.14159265f * 2500.0f / (float) sr);
+        smK      = 1.0f - std::exp (-1.0f / (0.025f * (float) sr));
+        genAtk   = 1.0f - std::exp (-1.0f / (0.012f * (float) sr));
+        genRel   = 1.0f - std::exp (-1.0f / (0.30f * (float) sr));
+        hpA      = 1.0f - std::exp (-6.2831853f * 140.0f / (float) sr);
+        fbLpA    = 1.0f - std::exp (-6.2831853f * 4800.0f / (float) sr);
+        fbHpA    = 1.0f - std::exp (-6.2831853f * 220.0f / (float) sr);
+        dcA      = 1.0f - std::exp (-6.2831853f * 12.0f / (float) sr);
+        pitch.prepare (sr);
         reset();
     }
 
@@ -60,60 +65,51 @@ public:
     {
         for (auto& r : ring) std::fill (r.begin(), r.end(), 0.0f);
         for (auto& d : dline) std::fill (d.begin(), d.end(), 0.0f);
+        for (auto& c : chBuf) std::fill (c.begin(), c.end(), 0.0f);
         for (auto& g : grains) g.on = false;
-        absWp = 0;
-        grainCountdown = 0.0;
-        gridCount = 0.0;
-        envFast = envSlow = 0.0f;
-        onsetCool = 0;
-        lastGL = lastGR = 0.0f;
-        granLevS = P.granLevel;
-        glPhase = 0.0;
-        glActive = false;
-        glIdx = 0;
+        absWp = 0; grainCountdown = 0.0; gridCount = 0.0;
+        envFast = envSlow = 0.0f; onsetCool = 0; lastGL = lastGR = 0.0f;
+        glPhase = 0.0; glActive = false; glIdx = 0; gatePhase = 0.0;
         for (int c = 0; c < 2; ++c)
         {
-            toneLp[c] = 0.0f; crushHold[c] = 0.0f; crushCount[c] = 0;
-            s1[c] = s2[c] = 0.0f; fbLp[c] = 0.0f;
+            hpLp[c] = 0.0f; s1[c] = s2[c] = h1[c] = h2[c] = 0.0f; fbLp[c] = fbHpS[c] = 0.0f;
+            adaaX[c] = 0.0f; dcS[c] = 0.0f;
         }
-        dwp = 0;
-        dlyCur = (double) P.dlySamples;
-        dlyWasOn = false;
+        dwp = 0; chW = 0; dlyCur = (double) P.dlySamples;
+        sGran = sGen = sDrive = sChorus = sDlyMix = sGate = 0.0f;
+        sLp = 20000.0f; sHp = 20.0f; coefCount = 0;
+        for (auto& v : padF) v = 220.0f;
+        for (auto& p : padPh) p = 0.0f;
+        for (auto& b : bells) b.on = false;
+        for (auto& f : airL) f = {};
+        for (auto& f : airR) f = {};
+        genEnv = 0.0f; duckEnv = 0.0f;
+        pitch.reset();
     }
 
-    void setParams (const Params& p)
-    {
-        P = p;
-        norm = (P.quant == 0) ? 0.9f / std::sqrt (std::max (1.0f, P.density * P.sizeSec)) : 0.8f;
-        if (P.dly && ! dlyWasOn)
-        {
-            for (auto& d : dline) std::fill (d.begin(), d.end(), 0.0f);
-            dlyCur = (double) P.dlySamples;
-            fbLp[0] = fbLp[1] = 0.0f;
-        }
-        dlyWasOn = P.dly;
-    }
-
+    void setParams (const Params& p) { P = p; norm = 0.9f / std::sqrt (std::max (1.0f, P.density * P.sizeSec)); }
     void syncGlitchPhase (double phase) { glPhase = phase; }
+    void syncGatePhase (double phase) { gatePhase = phase; }
+    float duckGain() const { return 1.0f - 0.55f * juce::jmin (1.0f, duckEnv * 4.0f); }
 
-    // pitchMod en semitonos, fltOct en octavas (modulaciones de las curvas)
     void process (float inL, float inR, float wgt, float pitchMod, float fltOct, float& outL, float& outR)
     {
-        // ---- grabar en el buffer circular
+        // ---- grabar (con realimentacion de los granos)
         if (! P.freeze)
         {
             const size_t w = (size_t) (absWp & ringMask);
-            // la salida granular vuelve a la entrada: cascada de octavas/quintas (shimmer)
             const float fb = P.grFb;
-            ring[0][w] = fb > 0.0f ? std::tanh (inL + fb * lastGL) : inL;
-            ring[1][w] = fb > 0.0f ? std::tanh (inR + fb * lastGR) : inR;
+            ring[0][w] = fb > 0.0f ? softClip (inL + fb * lastGL) : inL;
+            ring[1][w] = fb > 0.0f ? softClip (inR + fb * lastGR) : inR;
             ++absWp;
         }
 
-        // ---- detector de transitorios (para QUANTIZE = TRANS)
+        // ---- envolventes y transitorios
         const float lvl = std::max (std::abs (inL), std::abs (inR));
         envFast = lvl > envFast ? lvl : envFast * fastRel;
         envSlow += (lvl - envSlow) * slowCoef;
+        duckEnv += (lvl - duckEnv) * (lvl > duckEnv ? 0.02f : 0.0006f);
+        genEnv  += (lvl - genEnv) * (lvl > genEnv ? genAtk : genRel);
         if (onsetCool > 0) --onsetCool;
         bool onset = false;
         if (envFast > 0.02f && envFast > envSlow * 2.0f && onsetCool <= 0)
@@ -121,17 +117,27 @@ public:
             onset = true;
             onsetCool = (int) (0.08 * sr);
         }
+        pitch.push (0.5f * (inL + inR));
 
-        float xl = inL, xr = inR;
+        // ---- suavizado de parametros
+        sGran   += (P.granLevel - sGran) * smK;
+        sGen    += (P.genLevel - sGen) * smK;
+        sDrive  += (P.drive - sDrive) * smK;
+        sChorus += (P.chorus - sChorus) * smK;
+        sDlyMix += (P.dlyMix - sDlyMix) * smK;
+        sGate   += (P.gateDepth - sGate) * smK;
+        const float lpT = juce::jlimit (60.0f, 0.45f * (float) sr, P.lpHz * std::exp2 (fltOct));
+        const float hpT = juce::jlimit (20.0f, 0.45f * (float) sr, P.hpHz * std::exp2 (fltOct));
+        sLp += (lpT - sLp) * smK;
+        sHp += (hpT - sHp) * smK;
 
-        // ---- granular
-        if (P.gran)
+        float xl = 0.0f, xr = 0.0f;
+
+        // ---- granos
+        if (sGran > 0.0005f || P.granLevel > 0.0005f)
         {
             int toSpawn = 0;
-            if (P.quant == 1)
-            {
-                if (onset) toSpawn = 3;
-            }
+            if (P.quant == 1) { if (onset) toSpawn = 3; }
             else if (P.quant == 2)
             {
                 gridCount -= 1.0;
@@ -143,8 +149,7 @@ public:
                 if (grainCountdown <= 0.0)
                 {
                     toSpawn = 1;
-                    const double iv = sr / (double) juce::jmax (1.0f, P.density);
-                    grainCountdown += iv * (1.0 + (double) P.spread * 0.5 * (2.0 * rng.nextDouble() - 1.0));
+                    grainCountdown += (sr / (double) juce::jmax (1.0f, P.density)) * (1.0 + (double) P.spread * 0.4 * (2.0 * rng.nextDouble() - 1.0));
                 }
             }
             for (int k = 0; k < toSpawn; ++k) spawnGrain (pitchMod);
@@ -165,21 +170,19 @@ public:
                 const float fr = (float) (g.pos - (double) i0);
                 const size_t im = (size_t) ((i0 - 1) & ringMask), a = (size_t) (i0 & ringMask),
                              b = (size_t) ((i0 + 1) & ringMask), c2 = (size_t) ((i0 + 2) & ringMask);
-                const float sl = cubic (ring[0][im], ring[0][a], ring[0][b], ring[0][c2], fr);
-                const float sr_ = cubic (ring[1][im], ring[1][a], ring[1][b], ring[1][c2], fr);
-                gl += sl * w * g.gl;
-                gr += sr_ * w * g.gr;
+                gl += cubic (ring[0][im], ring[0][a], ring[0][b], ring[0][c2], fr) * w * g.gl;
+                gr += cubic (ring[1][im], ring[1][a], ring[1][b], ring[1][c2], fr) * w * g.gr;
                 g.pos += g.inc;
                 if (++g.age >= g.len) g.on = false;
             }
             lastGL = gl * norm;
             lastGR = gr * norm;
-            granLevS += (P.granLevel - granLevS) * 0.002f;
-            xl = lastGL * granLevS;
-            xr = lastGR * granLevS;
+            xl += lastGL * sGran;
+            xr += lastGR * sGran;
         }
+        else { lastGL = lastGR = 0.0f; }
 
-        // ---- glitch / stutter
+        // ---- glitch / stutter (capa aparte)
         if (P.glitch)
         {
             const double slice = juce::jmax (256.0, P.sliceSamples);
@@ -189,48 +192,82 @@ public:
             {
                 const int64_t pos = glRev ? glStart + (glSub - 1 - glIdx) : glStart + glIdx;
                 const size_t a = (size_t) (pos & ringMask);
-                const float fade = juce::jmin (1.0f, (float) glIdx / 48.0f, (float) (glSub - glIdx) / 48.0f);
-                const float edge = (float) juce::jmin (1.0, juce::jmin (glPhase * slice / 64.0, (1.0 - glPhase) * slice / 64.0));
-                const float gain = fade * edge;
-                xl = ring[0][a] * gain;
-                xr = ring[1][a] * gain;
+                const float fade = juce::jmin (1.0f, (float) glIdx / 64.0f, (float) (glSub - glIdx) / 64.0f);
+                const float edge = (float) juce::jmin (1.0, juce::jmin (glPhase * slice / 96.0, (1.0 - glPhase) * slice / 96.0));
+                xl += ring[0][a] * fade * edge * 0.6f;
+                xr += ring[1][a] * fade * edge * 0.6f;
                 if (++glIdx >= glSub) glIdx = 0;
             }
         }
 
-        // ---- la textura aparece segun la curva
-        xl *= wgt;
-        xr *= wgt;
-
-        // ---- saturacion
-        if (P.sat)
+        // ---- generador: textura nueva que sigue la melodia (ritmo, dinamica y tono)
+        if (sGen > 0.0005f && P.genMode > 0)
         {
-            xl = satCh (0, xl);
-            xr = satCh (1, xr);
+            float gl = 0.0f, gr = 0.0f;
+            generate (onset, gl, gr);
+            xl += gl * sGen;
+            xr += gr * sGen;
         }
 
-        // ---- crush
-        if (P.crush)
+        // ---- la textura aparece segun la curva + gate de tempo
+        float gate = 1.0f;
+        if (sGate > 0.001f)
         {
-            xl = crushCh (0, xl);
-            xr = crushCh (1, xr);
+            gatePhase += 1.0 / juce::jmax (256.0, P.gateSamples);
+            if (gatePhase >= 1.0) gatePhase -= 1.0;
+            const float s = 0.5f + 0.5f * std::cos (6.2831853f * (float) gatePhase);
+            gate = 1.0f - sGate * (1.0f - s * s);
+        }
+        xl *= wgt * gate;
+        xr *= wgt * gate;
+
+        // ---- limpieza de graves (nada de barro)
+        hpLp[0] += hpA * (xl - hpLp[0]); xl -= hpLp[0];
+        hpLp[1] += hpA * (xr - hpLp[1]); xr -= hpLp[1];
+
+        // ---- chorus / ensemble
+        if (sChorus > 0.002f)
+        {
+            const size_t w = (size_t) (chW & 4095);
+            chBuf[0][w] = xl; chBuf[1][w] = xr;
+            chLfo += 0.45f * 6.2831853f / (float) sr; if (chLfo > 6.2831853f) chLfo -= 6.2831853f;
+            const float d0 = (0.012f + 0.0035f * std::sin (chLfo)) * (float) sr;
+            const float d1 = (0.014f + 0.0035f * std::sin (chLfo + 2.1f)) * (float) sr;
+            const float wl = readCh (0, d0), wr = readCh (1, d1);
+            xl = xl * (1.0f - 0.35f * sChorus) + wl * 0.75f * sChorus;
+            xr = xr * (1.0f - 0.35f * sChorus) + wr * 0.75f * sChorus;
+            ++chW;
         }
 
-        // ---- filtro (SVF)
-        if (P.flt)
+        // ---- saturacion limpia (ADAA): solo cuando hay drive
+        if (sDrive > 0.003f)
         {
-            const float f = juce::jlimit (20.0f, 0.45f * (float) sr, P.fltCut * std::exp2 (fltOct));
-            const float g = std::tan (3.14159265f * f / (float) sr);
-            const float k = 2.0f * (1.0f - 0.95f * P.fltRes);
-            const float a1 = 1.0f / (1.0f + g * (g + k)), a2 = g * a1, a3 = g * a2;
-            xl = svf (0, xl, k, a1, a2, a3);
-            xr = svf (1, xr, k, a1, a2, a3);
+            const float gain = 1.0f + sDrive * 4.5f;
+            const float blend = juce::jmin (1.0f, sDrive * 4.0f);
+            xl = xl + (satCh (0, xl, gain) - xl) * blend;
+            xr = xr + (satCh (1, xr, gain) - xr) * blend;
         }
 
-        // ---- delay ping-pong
-        if (P.dly)
+        // ---- filtro LP + HP (suave, sin resonancia agresiva)
+        if (sLp < 0.44f * (float) sr || sHp > 24.0f)
         {
-            dlyCur += ((double) P.dlySamples - dlyCur) * 0.0004;
+            if ((coefCount++ & 7) == 0)
+            {
+                const float gl_ = std::tan (3.14159265f * juce::jmin (sLp, 0.45f * (float) sr) / (float) sr);
+                const float k = 1.25f;
+                a1 = 1.0f / (1.0f + gl_ * (gl_ + k)); a2 = gl_ * a1; a3 = gl_ * a2;
+                const float gh = std::tan (3.14159265f * sHp / (float) sr);
+                b1 = 1.0f / (1.0f + gh * (gh + k)); b2 = gh * b1; b3 = gh * b2;
+                kk = k;
+            }
+            if (sLp < 0.44f * (float) sr) { xl = svfLp (0, xl); xr = svfLp (1, xr); }
+            if (sHp > 24.0f) { xl = svfHp (0, xl); xr = svfHp (1, xr); }
+        }
+
+        // ---- eco ping-pong limpio, con ducking para que no tape la melodia
+        if (sDlyMix > 0.002f || P.dlyMix > 0.002f)
+        {
+            dlyCur += ((double) P.dlySamples - dlyCur) * 0.0003;
             const double cur = juce::jlimit (16.0, (double) (dlySize - 8), dlyCur);
             const double rp = (double) dwp - cur;
             const int64_t i0 = (int64_t) std::floor (rp);
@@ -238,30 +275,208 @@ public:
             const size_t a = (size_t) (i0 & dMask), b = (size_t) ((i0 + 1) & dMask);
             const float rdL = dline[0][a] + (dline[0][b] - dline[0][a]) * fr;
             const float rdR = dline[1][a] + (dline[1][b] - dline[1][a]) * fr;
-            fbLp[0] += 0.45f * (rdL - fbLp[0]);
-            fbLp[1] += 0.45f * (rdR - fbLp[1]);
-            dline[0][(size_t) (dwp & dMask)] = std::tanh (xl + P.dlyFb * fbLp[1]);
-            dline[1][(size_t) (dwp & dMask)] = std::tanh (xr + P.dlyFb * fbLp[0]);
+            // la realimentacion pasa por un filtro paso banda: el eco nunca se vuelve barro ni chirrido
+            fbLp[0] += fbLpA * (rdL - fbLp[0]); fbHpS[0] += fbHpA * (fbLp[0] - fbHpS[0]);
+            fbLp[1] += fbLpA * (rdR - fbLp[1]); fbHpS[1] += fbHpA * (fbLp[1] - fbHpS[1]);
+            const float fL = fbLp[0] - fbHpS[0], fR = fbLp[1] - fbHpS[1];
+            dline[0][(size_t) (dwp & dMask)] = softClip (xl + P.dlyFb * fR);
+            dline[1][(size_t) (dwp & dMask)] = softClip (xr + P.dlyFb * fL);
             ++dwp;
-            xl += P.dlyMix * rdL;
-            xr += P.dlyMix * rdR;
+            const float d = sDlyMix * duckGain();
+            xl += d * rdL;
+            xr += d * rdR;
         }
 
-        outL = softLimit (xl);
-        outR = softLimit (xr);
+        outL = std::isfinite (xl) ? xl : 0.0f;
+        outR = std::isfinite (xr) ? xr : 0.0f;
     }
 
     Params P;
 
 private:
-    struct Grain
+    struct Grain { bool on = false; double pos = 0.0, inc = 1.0; int age = 0, len = 1; float gl = 1.0f, gr = 1.0f; };
+    struct Bell { bool on = false; float ph = 0, phm = 0, f = 440, env = 0, amp = 0, pl = 0.5f, pr = 0.5f; };
+    struct Bp { float s1 = 0, s2 = 0, a1 = 0, a2 = 0, a3 = 0; };
+
+    // ---- seguidor de tono (YIN simplificado) sobre una señal decimada
+    struct Pitch
     {
-        bool on = false;
-        double pos = 0.0, inc = 1.0;
-        int age = 0, len = 1;
-        float gl = 1.0f, gr = 1.0f;
+        static constexpr int N = 2048;
+        std::array<float, N> buf {};
+        std::array<float, 260> d {};
+        int wp = 0, dec = 4, decCnt = 0, sinceRun = 0, stable = 0, lastCand = -1;
+        float acc = 0.0f, fsd = 12000.0f, note = 57.0f;
+        bool have = false;
+
+        void prepare (double sr) { dec = std::max (1, (int) std::round (sr / 12000.0)); fsd = (float) (sr / dec); reset(); }
+        void reset() { buf.fill (0.0f); wp = decCnt = sinceRun = stable = 0; lastCand = -1; acc = 0.0f; note = 57.0f; have = false; }
+
+        void push (float x)
+        {
+            acc += x;
+            if (++decCnt >= dec)
+            {
+                buf[(size_t) wp] = acc / (float) dec;
+                wp = (wp + 1) & (N - 1);
+                acc = 0.0f; decCnt = 0;
+                if (++sinceRun >= 256) { sinceRun = 0; analyse(); }
+            }
+        }
+
+        void analyse()
+        {
+            const int W = 512;
+            const int tauMin = std::max (2, (int) (fsd / 800.0f)), tauMax = std::min (255, (int) (fsd / 70.0f));
+            const int total = W + tauMax + 1;
+            auto at = [&] (int i) { return buf[(size_t) ((wp - total + i) & (N - 1))]; };
+            float e = 0.0f;
+            for (int j = 0; j < W; ++j) { const float v = at (tauMax + 1 + j); e += v * v; }
+            if (e / (float) W < 2.0e-5f) return;
+
+            d[0] = 1.0f;
+            float running = 0.0f;
+            std::array<float, 260> cm {};
+            cm[0] = 1.0f;
+            for (int tau = 1; tau <= tauMax; ++tau)
+            {
+                float s = 0.0f;
+                for (int j = 0; j < W; ++j)
+                {
+                    const float df = at (tauMax + 1 + j) - at (tauMax + 1 + j - tau);
+                    s += df * df;
+                }
+                d[(size_t) tau] = s;
+                running += s;
+                cm[(size_t) tau] = running > 1.0e-12f ? s * (float) tau / running : 1.0f;
+            }
+            int best = -1;
+            for (int tau = tauMin; tau <= tauMax - 1; ++tau)
+                if (cm[(size_t) tau] < 0.18f)
+                {
+                    int t = tau;
+                    while (t + 1 <= tauMax - 1 && cm[(size_t) t + 1] < cm[(size_t) t]) ++t;
+                    best = t; break;
+                }
+            if (best < 0) return;
+            float tauF = (float) best;
+            const float y0 = cm[(size_t) best - 1], y1 = cm[(size_t) best], y2 = cm[(size_t) best + 1];
+            const float den = y0 - 2.0f * y1 + y2;
+            if (std::abs (den) > 1.0e-9f) tauF += 0.5f * (y0 - y2) / den;
+            const float f = fsd / tauF;
+            if (f < 60.0f || f > 900.0f) return;
+            const int cand = (int) std::round (69.0f + 12.0f * std::log2 (f / 440.0f));
+            if (cand == lastCand) ++stable; else { stable = 0; lastCand = cand; }
+            if (stable >= 1)
+            {
+                float n = (float) cand;
+                while (n < 45.0f) n += 12.0f;
+                while (n > 69.0f) n -= 12.0f;
+                note = n; have = true;
+            }
+        }
     };
 
+    // ---------------------------------------------------------------- generador
+    float fsin (float ph) const
+    {
+        ph -= std::floor (ph);
+        const float idx = ph * 4096.0f;
+        const int i = (int) idx;
+        const float fr = idx - (float) i;
+        return sinTab[(size_t) i] + (sinTab[(size_t) i + 1] - sinTab[(size_t) i]) * fr;
+    }
+
+    void generate (bool onset, float& gl, float& gr)
+    {
+        static const int chord[4][4] = { { -12, 0, 12, 24 }, { 0, 7, 12, 19 }, { 0, 4, 7, 16 }, { 0, 3, 7, 15 } };
+        const int tun = juce::jlimit (0, 3, P.tuning);
+        const float note = pitch.have ? pitch.note : 57.0f;
+        const float amp = juce::jmin (0.7f, genEnv * 1.7f);
+        const float isr = 1.0f / (float) sr;
+
+        if (P.genMode == 1)           // PAD: acorde de senos suaves que respira con la melodia
+        {
+            static const float pan[4] = { -0.6f, -0.2f, 0.2f, 0.6f };
+            for (int v = 0; v < 4; ++v)
+            {
+                const float target = 440.0f * std::exp2 ((note + (float) chord[tun][v] - 69.0f) / 12.0f);
+                padF[v] += (target - padF[v]) * 0.0008f;      // portamento suave
+                for (int dd = 0; dd < 2; ++dd)
+                {
+                    const float det = dd == 0 ? 0.9965f : 1.0035f;
+                    float& ph = padPh[v * 2 + dd];
+                    ph += padF[v] * det * isr; if (ph >= 1.0f) ph -= 1.0f;
+                    const float s = fsin (ph) + 0.30f * fsin (ph * 2.0f) + 0.10f * fsin (ph * 3.0f);
+                    const float pp = juce::jlimit (-1.0f, 1.0f, pan[v] + (dd == 0 ? -0.25f : 0.25f));
+                    gl += s * (0.5f - 0.5f * pp);
+                    gr += s * (0.5f + 0.5f * pp);
+                }
+            }
+            padLp[0] += 0.12f * (gl - padLp[0]); padLp[1] += 0.12f * (gr - padLp[1]);
+            gl = padLp[0] * amp * 0.28f;
+            gr = padLp[1] * amp * 0.28f;
+        }
+        else if (P.genMode == 2)      // AIRE: ruido filtrado afinado a la nota, como viento musical
+        {
+            const float f1 = juce::jlimit (150.0f, 5000.0f, 440.0f * std::exp2 ((note + 12.0f - 69.0f) / 12.0f));
+            const float f2 = juce::jlimit (150.0f, 8000.0f, f1 * (tun >= 2 ? 1.5f : 2.0f));
+            if ((airCount++ & 63) == 0)
+            {
+                for (auto* bp : { &airL[0], &airR[0] }) setBp (*bp, f1, 14.0f);
+                for (auto* bp : { &airL[1], &airR[1] }) setBp (*bp, f2, 14.0f);
+            }
+            const float nl = noise(), nr = noise();
+            gl = (airBp (airL[0], nl) + 0.7f * airBp (airL[1], nl)) * amp * 3.2f;
+            gr = (airBp (airR[0], nr) + 0.7f * airBp (airR[1], nr)) * amp * 3.2f;
+        }
+        else if (P.genMode == 3)      // CAMPANAS: FM que se dispara con cada golpe de la melodia
+        {
+            if (onset)
+            {
+                static const int pal[4][5] = { { 12, 24, 12, 19, 24 }, { 12, 19, 24, 12, 31 }, { 12, 16, 19, 24, 28 }, { 12, 15, 19, 24, 27 } };
+                for (auto& b : bells)
+                    if (! b.on)
+                    {
+                        const int iv = pal[tun][rng.nextInt (5)];
+                        b.on = true; b.f = 440.0f * std::exp2 ((note + (float) iv - 69.0f) / 12.0f);
+                        b.ph = b.phm = 0.0f; b.env = 1.0f; b.amp = 0.45f * juce::jmin (1.0f, 0.3f + envFast * 3.0f);
+                        const float pn = 2.0f * rng.nextFloat() - 1.0f;
+                        b.pl = 0.5f - 0.5f * pn * 0.8f; b.pr = 0.5f + 0.5f * pn * 0.8f;
+                        break;
+                    }
+            }
+            const float dec = std::exp (-1.0f / (1.6f * (float) sr));
+            for (auto& b : bells)
+            {
+                if (! b.on) continue;
+                b.ph += b.f * isr; b.phm += b.f * 3.5f * isr;
+                if (b.ph >= 1.0f) b.ph -= 1.0f;
+                if (b.phm >= 1.0f) b.phm -= 1.0f;
+                const float s = fsin (b.ph + 0.18f * b.env * b.env * fsin (b.phm)) * b.env * b.amp;
+                gl += s * b.pl; gr += s * b.pr;
+                b.env *= dec;
+                if (b.env < 0.002f) b.on = false;
+            }
+        }
+    }
+
+    void setBp (Bp& b, float f, float q) const
+    {
+        const float g = std::tan (3.14159265f * juce::jmin (f, 0.45f * (float) sr) / (float) sr);
+        const float k = 1.0f / q;
+        b.a1 = 1.0f / (1.0f + g * (g + k)); b.a2 = g * b.a1; b.a3 = g * b.a2;
+    }
+    static float airBp (Bp& b, float x)
+    {
+        const float v3 = x - b.s2;
+        const float v1 = b.a1 * b.s1 + b.a2 * v3;
+        const float v2 = b.s2 + b.a2 * b.s1 + b.a3 * v3;
+        b.s1 = 2.0f * v1 - b.s1; b.s2 = 2.0f * v2 - b.s2;
+        return v1 * 0.1f;
+    }
+    float noise() { return (float) (2.0 * rng.nextDouble() - 1.0); }
+
+    // ---------------------------------------------------------------- utilidades
     static float cubic (float y0, float y1, float y2, float y3, float t)
     {
         const float c1 = 0.5f * (y2 - y0);
@@ -269,14 +484,53 @@ private:
         const float c3 = 0.5f * (y3 - y0) + 1.5f * (y1 - y2);
         return ((c3 * t + c2) * t + c1) * t + y1;
     }
-
-    static float softLimit (float x)
+    static float softClip (float x)
     {
         if (! (std::abs (x) < 16.0f)) return 0.0f;
-        const float a = std::abs (x);
-        if (a < 0.9f) return x;
-        const float y = 0.9f + 0.1f * std::tanh ((a - 0.9f) / 0.1f);
-        return x < 0.0f ? -y : y;
+        return x / (1.0f + 0.25f * std::abs (x));
+    }
+    static float logCosh (float v) { const float a = std::abs (v); return a + std::log1p (std::exp (-2.0f * a)) - 0.6931472f; }
+
+    float satCh (int c, float x, float gain)
+    {
+        float v = x * gain;
+        float bias = 0.0f;
+        if (P.satType == 1) bias = 0.25f;          // asimetrica: armonicos pares, calida
+        if (P.satType == 2) v *= 1.5f;             // mas agresiva
+        const float xn = v + bias;
+        const float dx = xn - adaaX[c];
+        float y = std::abs (dx) > 1.0e-5f ? (logCosh (xn) - logCosh (adaaX[c])) / dx : std::tanh (0.5f * (xn + adaaX[c]));
+        adaaX[c] = xn;
+        y -= (bias != 0.0f ? std::tanh (bias) : 0.0f);
+        y /= (1.0f + 0.32f * (gain - 1.0f));        // compensa el volumen: saturar no sube el nivel
+        dcS[c] += dcA * (y - dcS[c]);
+        return y - dcS[c];
+    }
+
+    float svfLp (int c, float x)
+    {
+        const float v3 = x - s2[c];
+        const float v1 = a1 * s1[c] + a2 * v3;
+        const float v2 = s2[c] + a2 * s1[c] + a3 * v3;
+        s1[c] = 2.0f * v1 - s1[c]; s2[c] = 2.0f * v2 - s2[c];
+        return v2;
+    }
+    float svfHp (int c, float x)
+    {
+        const float v3 = x - h2[c];
+        const float v1 = b1 * h1[c] + b2 * v3;
+        const float v2 = h2[c] + b2 * h1[c] + b3 * v3;
+        h1[c] = 2.0f * v1 - h1[c]; h2[c] = 2.0f * v2 - h2[c];
+        return x - kk * v1 - v2;
+    }
+
+    float readCh (int c, float d) const
+    {
+        const float rp = (float) chW - d;
+        const int i0 = (int) std::floor (rp);
+        const float fr = rp - (float) i0;
+        const float a = chBuf[(size_t) c][(size_t) (i0 & 4095)], b = chBuf[(size_t) c][(size_t) ((i0 + 1) & 4095)];
+        return a + (b - a) * fr;
     }
 
     void spawnGrain (float pitchMod)
@@ -285,32 +539,28 @@ private:
         for (auto& x : grains)
             if (! x.on) { g = &x; break; }
         if (g == nullptr) return;
-
         auto rnd = [this] { return (float) (2.0 * rng.nextDouble() - 1.0); };
 
-        double len = juce::jmax (32.0, (double) P.sizeSec * sr * (1.0 + (double) P.spread * 0.5 * (double) rnd()));
-        // el tono NUNCA es aleatorio libre: solo intervalos consonantes (octavas, quintas, terceras)
-        static const int pal[4][6] = { { 12, -12, 12, 24, -12, 12 },
-                                       { 7, 12, -12, 19, 7, -5 },
-                                       { 4, 7, 12, -12, 16, 19 },
-                                       { 3, 7, 12, -12, 15, 19 } };
+        double len = juce::jmax (32.0, (double) P.sizeSec * sr * (1.0 + (double) P.spread * 0.4 * (double) rnd()));
+        // solo intervalos consonantes (octavas, quintas, terceras): nunca desafinado
+        static const int pal[4][6] = { { 12, -12, 12, 24, -12, 12 }, { 7, 12, -12, 19, 7, -5 },
+                                       { 4, 7, 12, -12, 16, 19 }, { 3, 7, 12, -12, 15, 19 } };
         float interval = 0.0f;
-        if (rng.nextFloat() < 0.12f + 0.7f * P.spread)
+        if (rng.nextFloat() < 0.10f + 0.6f * P.spread)
             interval = (float) pal[juce::jlimit (0, 3, P.tuning)][rng.nextInt (6)];
-        const double semis = (double) (P.pitchSt + pitchMod + interval + 0.07f * rnd());   // +-7 cents: brillo, no desafine
+        const double semis = (double) (P.pitchSt + pitchMod + interval + 0.06f * rnd());
         const double inc = juce::jlimit (0.25, 4.0, std::exp2 (semis / 12.0));
         const bool rev = (P.dir == 1) || (P.dir == 2 && rng.nextBool());
 
         const double maxBack = (double) (ringSize - 16);
         if (len * inc > maxBack * 0.5) len = maxBack * 0.5 / inc;
-        double off = (double) P.offsetSec * sr * (1.0 + (double) P.spread * 0.7 * (double) rnd());
+        double off = (double) P.offsetSec * sr * (1.0 + (double) P.spread * 0.6 * (double) rnd());
         off = juce::jlimit (0.0, juce::jmax (0.0, maxBack - len * inc - 1.0), off);
 
         g->pos = rev ? (double) absWp - off : (double) absWp - off - len * inc;
         g->inc = rev ? -inc : inc;
         g->len = (int) len;
         g->age = 0;
-
         const float pan = juce::jlimit (-1.0f, 1.0f, P.width * rnd());
         const float ang = (pan + 1.0f) * 0.7853982f;
         g->gl = std::cos (ang) * 1.4142135f;
@@ -330,74 +580,45 @@ private:
         glRev = rng.nextFloat() < P.glRev;
     }
 
-    float satCh (int c, float x)
-    {
-        const float v = x * P.drive;
-        float y;
-        switch (P.satType)
-        {
-            case 1:  y = juce::jlimit (-0.85f, 0.85f, v); break;
-            case 2:  y = std::sin (v * 1.2f) * 0.9f; break;
-            default: y = std::tanh (v) * 0.9f; break;
-        }
-        toneLp[c] += toneA * (y - toneLp[c]);
-        return toneLp[c] + (y - toneLp[c]) * P.tone;
-    }
-
-    float crushCh (int c, float x)
-    {
-        if (crushCount[c]-- <= 0)
-        {
-            crushCount[c] = P.crushHold - 1;
-            crushHold[c] = std::round (x * P.crushLevels) / P.crushLevels;
-        }
-        return crushHold[c];
-    }
-
-    float svf (int c, float x, float k, float a1, float a2, float a3)
-    {
-        const float v3 = x - s2[c];
-        const float v1 = a1 * s1[c] + a2 * v3;
-        const float v2 = s2[c] + a2 * s1[c] + a3 * v3;
-        s1[c] = 2.0f * v1 - s1[c];
-        s2[c] = 2.0f * v2 - s2[c];
-        switch (P.fltType)
-        {
-            case 1:  return v1 * k;                 // paso banda
-            case 2:  return x - k * v1 - v2;        // paso alto
-            default: return v2;                     // paso bajo
-        }
-    }
-
     static constexpr int ringSize = 1 << 19;
     static constexpr int64_t ringMask = ringSize - 1;
     static constexpr int dlySize = 1 << 18;
     static constexpr int64_t dMask = dlySize - 1;
 
     double sr = 44100.0;
-    std::array<std::vector<float>, 2> ring, dline;
-    int64_t absWp = 0, dwp = 0;
+    std::array<std::vector<float>, 2> ring, dline, chBuf;
+    std::vector<float> sinTab;
+    int64_t absWp = 0, dwp = 0, chW = 0;
 
     std::array<Grain, 64> grains;
     double grainCountdown = 0.0, gridCount = 0.0;
-    float norm = 0.5f;
+    float norm = 0.5f, lastGL = 0.0f, lastGR = 0.0f;
 
-    float envFast = 0.0f, envSlow = 0.0f, fastRel = 0.99f, slowCoef = 0.001f;
+    float envFast = 0.0f, envSlow = 0.0f, fastRel = 0.99f, slowCoef = 0.001f, smK = 0.001f;
+    float genEnv = 0.0f, duckEnv = 0.0f, genAtk = 0.01f, genRel = 0.0001f;
     int onsetCool = 0;
-    float lastGL = 0.0f, lastGR = 0.0f, granLevS = 1.0f;
 
-    double glPhase = 0.0;
+    double glPhase = 0.0, gatePhase = 0.0;
     bool glActive = false, glRev = false;
     int glSub = 1024, glIdx = 0;
     int64_t glStart = 0;
 
-    float toneLp[2] = { 0, 0 }, toneA = 0.3f;
-    float crushHold[2] = { 0, 0 };
-    int crushCount[2] = { 0, 0 };
-    float s1[2] = { 0, 0 }, s2[2] = { 0, 0 };
-    float fbLp[2] = { 0, 0 };
+    float sGran = 0, sGen = 0, sDrive = 0, sChorus = 0, sDlyMix = 0, sGate = 0, sLp = 20000.0f, sHp = 20.0f;
+    float hpLp[2] = { 0, 0 }, hpA = 0.02f, fbLpA = 0.4f, fbHpA = 0.03f, dcA = 0.002f;
+    float adaaX[2] = { 0, 0 }, dcS[2] = { 0, 0 };
+    float s1[2] = { 0, 0 }, s2[2] = { 0, 0 }, h1[2] = { 0, 0 }, h2[2] = { 0, 0 };
+    float a1 = 0, a2 = 0, a3 = 0, b1 = 0, b2 = 0, b3 = 0, kk = 1.25f;
+    int coefCount = 0;
+    float fbLp[2] = { 0, 0 }, fbHpS[2] = { 0, 0 };
+    float chLfo = 0.0f;
     double dlyCur = 10000.0;
-    bool dlyWasOn = false;
+
+    // generador
+    Pitch pitch;
+    float padF[4] = { 220, 220, 220, 220 }, padPh[8] = {}, padLp[2] = { 0, 0 };
+    std::array<Bell, 8> bells;
+    Bp airL[2], airR[2];
+    int airCount = 0;
 
     juce::Random rng { 1234567 };
 };
