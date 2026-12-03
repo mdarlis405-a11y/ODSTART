@@ -169,6 +169,18 @@ private:
     OdStartProcessor& proc;
 };
 
+// Medidores de entrada / salida (como el panel de Portal)
+class MeterBars : public juce::Component, private juce::Timer
+{
+public:
+    explicit MeterBars (OdStartProcessor& p) : proc (p) { startTimerHz (30); }
+    void paint (juce::Graphics&) override;
+private:
+    void timerCallback() override;
+    OdStartProcessor& proc;
+    float inL = 0.0f, outL = 0.0f;
+};
+
 // Detector de tonalidad estable (tono de la cancion, no de cada acorde)
 class KeyBadge : public juce::Component, private juce::Timer
 {
@@ -301,6 +313,11 @@ private:
     TexPresetBar presetBar;
     juce::ToggleButton reverseBtn { "REVERSE" };
     juce::ToggleButton fxOnlyBtn { "FX ONLY" };
+    juce::ToggleButton driftBtn { "DRIFT" };
+    juce::Slider outKnob;
+    MeterBars meters;
+    std::unique_ptr<SA> aOut;
+    std::unique_ptr<BA> aDrift;
     PillGroup tuningPills;
     juce::Slider dryWet;
     WaveStrip wave;

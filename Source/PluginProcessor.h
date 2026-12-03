@@ -61,7 +61,7 @@ public:
     static int numTexPresets();
     static juce::String texPresetName (int i);
     void applyTexPreset (int i);
-    std::atomic<float> uiTexLevel { 0.0f }, uiInLevel { 0.0f };
+    std::atomic<float> uiTexLevel { 0.0f }, uiInLevel { 0.0f }, uiOutLevel { 0.0f };
 
     // ---- presets del usuario (SAVE / GUARDADOS) ----
     // kind 0 = sidechain (curva + parametros del sidechain), 1 = texturas (parametros y curvas de textura)
@@ -94,6 +94,7 @@ private:
         pFlt, pFltType, pFltCut, pFltRes, pTexVol,
         pScon, pGranAmt, pDeep, pReverse, pTuning, pShimmer, pGrFb, pGenMode, pGenLvl, pGate, pGateRate;
     std::array<Ptr, 8> pO {};
+    Ptr pTone, pAir, pLowCut;
 
     static Nodes sanitise (const Nodes&);
 
@@ -139,6 +140,8 @@ private:
     };
     Limiter limiter;
     int lookAhead = 96;
+    float uiOutS = 0.0f, driftS = 0.0f;
+    double driftPh = 0.0;
     float dryS = 1.0f, pTexS = 0.0f, pInS = 0.0f, levG = 1.0f, shLvlS = 0.0f;
     juce::AudioBuffer<float> texBuf;
 

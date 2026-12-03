@@ -1393,12 +1393,12 @@ TexturePage::TexturePage (OdStartProcessor& p)
     : proc (p),
       orbGran  (p, "o1x",  "o1y", "GRAIN", "SIZE  /  DENSITY", Theme::accent),
       orbSpace (p, "o2x", "o2y",  "SPACE",    "ROOM  /  BRIGHT",   Theme::sky),
-      orbShine (p, "o3x",  "o3y", "SHINE",   "TIME  /  ECHO-SHIMMER",      Theme::skyLight),
+      orbShine (p, "o3x",  "o3y", "SHINE",   "TIME  /  ECHO-AIR",      Theme::skyLight),
       orbDirt  (p, "o4x",  "o4y","GRIT",    "LP-HP  /  CHORUS-DRIVE",    Theme::accent2),
       presetBar (p),
-      tuningPills (p.apvts, "tuning", juce::StringArray { "OCT", "5TH", "MAJ", "MIN" }, Theme::sidechain, 10.5f),
-      wave (p),
-      curveTabs (juce::StringArray { "VOLUME", "FILTER", "PITCH" }, Theme::sidechain, 11.0f),
+      tuningPills (p.apvts, "lowcut", juce::StringArray { "FLAT", "100Hz", "180Hz", "300Hz" }, Theme::sidechain, 9.5f),
+      wave (p), meters (p),
+      curveTabs (juce::StringArray { "VOLUME", "FILTER", "TONE" }, Theme::sidechain, 11.0f),
       curveView (p, 1, false)
 {
     setLookAndFeel (&laf);
@@ -1411,6 +1411,13 @@ TexturePage::TexturePage (OdStartProcessor& p)
     addAndMakeVisible (presetBar);
     addAndMakeVisible (reverseBtn);
     addAndMakeVisible (fxOnlyBtn);
+    addAndMakeVisible (driftBtn);
+    addAndMakeVisible (meters);
+    addAndMakeVisible (outKnob);
+    outKnob.setSliderStyle (juce::Slider::RotaryHorizontalVerticalDrag);
+    outKnob.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
+    outKnob.setName ("small");
+    outKnob.setTooltip ("Texture output level");
     addAndMakeVisible (tuningPills);
     addAndMakeVisible (wave);
     addAndMakeVisible (granKnob);
@@ -1437,6 +1444,8 @@ TexturePage::TexturePage (OdStartProcessor& p)
     aOn      = std::make_unique<BA> (a, "texture", onBtn);
     aReverse = std::make_unique<BA> (a, "reverse", reverseBtn);
     aFxOnly = std::make_unique<BA> (a, "fxonly", fxOnlyBtn);
+    aDrift = std::make_unique<BA> (a, "drift", driftBtn);
+    aOut = std::make_unique<SA> (a, "texvol", outKnob);
     aGranKnob = std::make_unique<SA> (a, "granamt", granKnob);
     granKnob.textFromValueFunction = [] (double v) { return juce::String (juce::roundToInt (v * 100.0)) + "%"; };
     granKnob.valueFromTextFunction = [] (const juce::String& t) { return t.retainCharacters ("0123456789.").getDoubleValue() / 100.0; };
@@ -1444,7 +1453,7 @@ TexturePage::TexturePage (OdStartProcessor& p)
     aDryWet  = std::make_unique<SA> (a, "texmix", dryWet);
 
     for (auto* c : std::initializer_list<juce::Component*> {
-             &orbGran, &orbSpace, &orbShine, &orbDirt, &presetBar, &reverseBtn, &fxOnlyBtn, &tuningPills, &dryWet,
+             &orbGran, &orbSpace, &orbShine, &orbDirt, &presetBar, &reverseBtn, &fxOnlyBtn, &driftBtn, &outKnob, &meters, &tuningPills, &dryWet,
              &wave, &granKnob, &granLabel, &curveView, &curveTabs })
         allControls.push_back (c);
 
@@ -1457,7 +1466,7 @@ void TexturePage::selectCurve (int i)
 {
     static const char* captions[3] = { "VOLUME of the texture over the cycle",
                                        "FILTER over the cycle: middle = no change",
-                                       "PITCH over the cycle: middle = no change" };
+                                       "TONE over the cycle: middle = no change (never changes the note)" };
     curveSel = juce::jlimit (0, 2, i);
     curveView.setWhich (curveSel + 1);
     curveView.setCaption (captions[curveSel]);
@@ -1490,6 +1499,9 @@ void TexturePage::paint (juce::Graphics& g)
 
     g.setFont (boldFont (10.0f));
     g.setColour (P.dim);
+    g.setFont (boldFont (8.5f));
+    g.drawText ("LEVEL", juce::Rectangle<float> (814.0f, 386.0f, 60.0f, 12.0f), juce::Justification::centred);
+    g.setFont (boldFont (10.0f));
     g.drawText ("DRY", juce::Rectangle<float> (610.0f, 476.0f, 50.0f, 14.0f), juce::Justification::centredLeft);
     g.drawText ("WET", juce::Rectangle<float> (790.0f, 476.0f, 70.0f, 14.0f), juce::Justification::centredRight);
 }
@@ -1512,6 +1524,9 @@ void TexturePage::resized()
 
     reverseBtn.setBounds (604, 302, 90, 26);
     fxOnlyBtn.setBounds (604, 404, 76, 26);
+    driftBtn.setBounds (604, 436, 76, 26);
+    outKnob.setBounds (824, 344, 40, 40);
+    meters.setBounds (822, 404, 46, 58);
     tuningPills.setBounds (704, 302, 162, 26);
 
     granLabel.setBounds (655, 334, 160, 14);
@@ -1542,4 +1557,36 @@ void OdStartEditor::showTexture (bool show)
 {
     sidePage.setVisible (! show);
     texPage.setVisible (show);
+}
+
+// ------------------------------------------------------------------ MeterBars
+void MeterBars::timerCallback()
+{
+    const float i = juce::jlimit (0.0f, 1.0f, proc.uiInLevel.load());
+    const float o = juce::jlimit (0.0f, 1.0f, proc.uiOutLevel.load());
+    inL  += (i - inL)  * (i > inL  ? 0.5f : 0.12f);
+    outL += (o - outL) * (o > outL ? 0.5f : 0.12f);
+    repaint();
+}
+
+void MeterBars::paint (juce::Graphics& g)
+{
+    const auto b = getLocalBounds().toFloat();
+    auto bar = [&] (juce::Rectangle<float> r, float v, const juce::String& label)
+    {
+        g.setColour (juce::Colour (0xff060a0c));
+        g.fillRoundedRectangle (r, 2.0f);
+        const float h = r.getHeight() * juce::jlimit (0.0f, 1.0f, v);
+        juce::ColourGradient gr (Theme::accent2, 0.0f, r.getBottom(), Theme::sky, 0.0f, r.getY(), false);
+        gr.addColour (0.8, Theme::accent);
+        g.setGradientFill (gr);
+        g.fillRoundedRectangle (r.withTop (r.getBottom() - h), 2.0f);
+        if (v > 0.92f) { g.setColour (juce::Colour (0xffff6b6b)); g.fillRect (r.withHeight (2.0f)); }
+        g.setColour (Theme::dim);
+        g.setFont (boldFont (8.0f));
+        g.drawText (label, juce::Rectangle<float> (r.getX() - 8.0f, r.getBottom() + 1.0f, r.getWidth() + 16.0f, 10.0f), juce::Justification::centred);
+    };
+    const float bw = 8.0f, top = b.getY(), hh = b.getHeight() - 12.0f;
+    bar ({ b.getX() + 8.0f,  top, bw, hh }, std::sqrt (inL),  "IN");
+    bar ({ b.getRight() - 8.0f - bw, top, bw, hh }, std::sqrt (outL), "OUT");
 }

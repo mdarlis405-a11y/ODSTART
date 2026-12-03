@@ -36,6 +36,8 @@ public:
         // grit
         int satType = 0;
         float drive = 0.0f, lpHz = 20000.0f, hpHz = 20.0f, chorus = 0.0f;
+        // tono (sin cambiar la nota): -1 oscuro .. +1 brillante, aire (brillo extra), corte de graves
+        float tone = 0.0f, air = 0.0f, lowCutHz = 170.0f;
         // eco
         float dlyMix = 0.0f, dlySamples = 10000.0f, dlyFb = 0.4f;
     };
@@ -53,7 +55,9 @@ public:
         smK      = 1.0f - std::exp (-1.0f / (0.025f * (float) sr));
         genAtk   = 1.0f - std::exp (-1.0f / (0.012f * (float) sr));
         genRel   = 1.0f - std::exp (-1.0f / (0.30f * (float) sr));
-        hpA      = 1.0f - std::exp (-6.2831853f * 140.0f / (float) sr);
+        hpA      = 1.0f - std::exp (-6.2831853f * 170.0f / (float) sr);
+        toneA    = 1.0f - std::exp (-6.2831853f * 900.0f / (float) sr);
+        airA     = 1.0f - std::exp (-6.2831853f * 5500.0f / (float) sr);
         fbLpA    = 1.0f - std::exp (-6.2831853f * 4800.0f / (float) sr);
         fbHpA    = 1.0f - std::exp (-6.2831853f * 220.0f / (float) sr);
         dcA      = 1.0f - std::exp (-6.2831853f * 12.0f / (float) sr);
@@ -76,7 +80,7 @@ public:
             adaaX[c] = 0.0f; dcS[c] = 0.0f;
         }
         dwp = 0; chW = 0; dlyCur = (double) P.dlySamples;
-        sGran = sGen = sDrive = sChorus = sDlyMix = sGate = 0.0f;
+        sGran = sGen = sDrive = sChorus = sDlyMix = sGate = 0.0f; sAir = sTone = 0.0f; toneLp[0] = toneLp[1] = airLp[0] = airLp[1] = 0.0f;
         sLp = 20000.0f; sHp = 20.0f; coefCount = 0;
         for (auto& v : padF) v = 220.0f;
         for (auto& p : padPh) p = 0.0f;
@@ -87,7 +91,12 @@ public:
         pitch.reset();
     }
 
-    void setParams (const Params& p) { P = p; norm = 0.9f / std::sqrt (std::max (1.0f, P.density * P.sizeSec)); }
+    void setParams (const Params& p)
+    {
+        P = p;
+        hpA = P.lowCutHz < 20.0f ? 0.0f : 1.0f - std::exp (-6.2831853f * P.lowCutHz / (float) sr);
+        norm = 0.9f / std::sqrt (std::max (1.0f, P.density * P.sizeSec));
+    }
     void syncGlitchPhase (double phase) { glPhase = phase; }
     void syncGatePhase (double phase) { gatePhase = phase; }
     float duckGain() const { return 1.0f - 0.55f * juce::jmin (1.0f, duckEnv * 4.0f); }
@@ -117,7 +126,6 @@ public:
             onset = true;
             onsetCool = (int) (0.08 * sr);
         }
-        pitch.push (0.5f * (inL + inR));
 
         // ---- suavizado de parametros
         sGran   += (P.granLevel - sGran) * smK;
@@ -126,6 +134,8 @@ public:
         sChorus += (P.chorus - sChorus) * smK;
         sDlyMix += (P.dlyMix - sDlyMix) * smK;
         sGate   += (P.gateDepth - sGate) * smK;
+        sAir    += (P.air - sAir) * smK;
+        sTone   += (juce::jlimit (-1.0f, 1.0f, P.tone + pitchMod * 0.8f) - sTone) * smK;
         const float lpT = juce::jlimit (60.0f, 0.45f * (float) sr, P.lpHz * std::exp2 (fltOct));
         const float hpT = juce::jlimit (20.0f, 0.45f * (float) sr, P.hpHz * std::exp2 (fltOct));
         sLp += (lpT - sLp) * smK;
@@ -200,15 +210,6 @@ public:
             }
         }
 
-        // ---- generador: textura nueva que sigue la melodia (ritmo, dinamica y tono)
-        if (sGen > 0.0005f && P.genMode > 0)
-        {
-            float gl = 0.0f, gr = 0.0f;
-            generate (onset, gl, gr);
-            xl += gl * sGen;
-            xr += gr * sGen;
-        }
-
         // ---- la textura aparece segun la curva + gate de tempo
         float gate = 1.0f;
         if (sGate > 0.001f)
@@ -231,8 +232,8 @@ public:
             const size_t w = (size_t) (chW & 4095);
             chBuf[0][w] = xl; chBuf[1][w] = xr;
             chLfo += 0.45f * 6.2831853f / (float) sr; if (chLfo > 6.2831853f) chLfo -= 6.2831853f;
-            const float d0 = (0.012f + 0.0035f * std::sin (chLfo)) * (float) sr;
-            const float d1 = (0.014f + 0.0035f * std::sin (chLfo + 2.1f)) * (float) sr;
+            const float d0 = (0.012f + 0.0012f * std::sin (chLfo)) * (float) sr;
+            const float d1 = (0.014f + 0.0012f * std::sin (chLfo + 2.1f)) * (float) sr;
             const float wl = readCh (0, d0), wr = readCh (1, d1);
             xl = xl * (1.0f - 0.35f * sChorus) + wl * 0.75f * sChorus;
             xr = xr * (1.0f - 0.35f * sChorus) + wr * 0.75f * sChorus;
@@ -262,6 +263,19 @@ public:
             }
             if (sLp < 0.44f * (float) sr) { xl = svfLp (0, xl); xr = svfLp (1, xr); }
             if (sHp > 24.0f) { xl = svfHp (0, xl); xr = svfHp (1, xr); }
+        }
+
+        // ---- tono: inclinacion oscuro <-> brillante (misma nota, distinto color) + aire
+        if (std::abs (sTone) > 0.01f || sAir > 0.004f)
+        {
+            const float gLo = std::pow (10.0f, -sTone * 11.0f / 20.0f), gHi = std::pow (10.0f, sTone * 11.0f / 20.0f);
+            toneLp[0] += toneA * (xl - toneLp[0]); toneLp[1] += toneA * (xr - toneLp[1]);
+            xl = toneLp[0] * gLo + (xl - toneLp[0]) * gHi;
+            xr = toneLp[1] * gLo + (xr - toneLp[1]) * gHi;
+            airLp[0] += airA * (xl - airLp[0]); airLp[1] += airA * (xr - airLp[1]);
+            const float hl = xl - airLp[0], hr = xr - airLp[1];
+            xl += sAir * 1.6f * (hl + 0.35f * hl * std::abs (hl) * 4.0f);
+            xr += sAir * 1.6f * (hr + 0.35f * hr * std::abs (hr) * 4.0f);
         }
 
         // ---- eco ping-pong limpio, con ducking para que no tape la melodia
@@ -533,7 +547,7 @@ private:
         return a + (b - a) * fr;
     }
 
-    void spawnGrain (float pitchMod)
+    void spawnGrain (float)
     {
         Grain* g = nullptr;
         for (auto& x : grains)
@@ -542,14 +556,8 @@ private:
         auto rnd = [this] { return (float) (2.0 * rng.nextDouble() - 1.0); };
 
         double len = juce::jmax (32.0, (double) P.sizeSec * sr * (1.0 + (double) P.spread * 0.4 * (double) rnd()));
-        // solo intervalos consonantes (octavas, quintas, terceras): nunca desafinado
-        static const int pal[4][6] = { { 12, -12, 12, 24, -12, 12 }, { 7, 12, -12, 19, 7, -5 },
-                                       { 4, 7, 12, -12, 16, 19 }, { 3, 7, 12, -12, 15, 19 } };
-        float interval = 0.0f;
-        if (rng.nextFloat() < 0.10f + 0.6f * P.spread)
-            interval = (float) pal[juce::jlimit (0, 3, P.tuning)][rng.nextInt (6)];
-        const double semis = (double) (P.pitchSt + pitchMod + interval + 0.06f * rnd());
-        const double inc = juce::jlimit (0.25, 4.0, std::exp2 (semis / 12.0));
+        // la nota nunca cambia: los granos se leen a la velocidad original
+        const double inc = 1.0;
         const bool rev = (P.dir == 1) || (P.dir == 2 && rng.nextBool());
 
         const double maxBack = (double) (ringSize - 16);
@@ -603,6 +611,7 @@ private:
     int glSub = 1024, glIdx = 0;
     int64_t glStart = 0;
 
+    float sAir = 0, sTone = 0, toneA = 0.1f, airA = 0.5f, toneLp[2] = { 0, 0 }, airLp[2] = { 0, 0 };
     float sGran = 0, sGen = 0, sDrive = 0, sChorus = 0, sDlyMix = 0, sGate = 0, sLp = 20000.0f, sHp = 20.0f;
     float hpLp[2] = { 0, 0 }, hpA = 0.02f, fbLpA = 0.4f, fbHpA = 0.03f, dcA = 0.002f;
     float adaaX[2] = { 0, 0 }, dcS[2] = { 0, 0 };

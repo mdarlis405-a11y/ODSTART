@@ -4,46 +4,45 @@
 namespace
 {
     // o = posicion de los 4 circulos (x,y en -1..1): GRAIN, SPACE, SHINE, GRIT. En el centro no hay efecto.
+    // Ningun preset cambia la nota: solo color (tono/aire), saturacion, reverb, eco, filtros, gate y granos.
     struct TexPreset
     {
         const char* name;
         float o[8];
-        int gen;            // 0 off, 1 pad, 2 aire, 3 campanas
-        float genLvl, gate;
-        int gateRate;       // 0 1/4, 1 1/8, 2 1/16
-        int pitch;
-        float spread, fb, offset;
-        int tuning;
+        float gran, gate;
+        int gateRate;        // 0 1/4, 1 1/8, 2 1/16
+        float spread, fb;
         float revMix, dlyFb;
         int satType, glitch, quant, reverse;
-        int fxOnly = 0;
+        float tone, air;     // -1 oscuro .. +1 brillante; aire = brillo extra
+        int fxOnly;
     };
 
     const TexPreset texPresets[] = {
-        { "Ay Muchacha",  { -.20f, .45f,  .45f, .35f,  .25f, .55f,  .05f,-.35f }, 1, .50f, .00f, 1,   0, .30f, .25f, .35f, 1, .90f, .40f, 0, 0, 0, 0 },
-        { "Volao",        { -.50f, .70f,  .30f, .75f,  .55f, .80f,  .55f, .20f }, 3, .60f, .00f, 1,  12, .40f, .30f, .25f, 2, .80f, .45f, 0, 0, 0, 0 },
-        { "Frisao",       {  .10f,-.30f,  .75f, .30f, -.10f, .40f, -.45f,-.70f }, 1, .70f, .00f, 1,   0, .30f, .30f, .50f, 3, 1.0f, .35f, 0, 0, 0, 0, 1 },
-        { "Concho",       { -.55f, .60f,  .10f, .25f,  .35f,-.60f,  .10f, .55f }, 2, .35f, .85f, 2,   0, .25f, .20f, .30f, 1, .60f, .40f, 0, 0, 2, 0 },
-        { "Cielo",        {  .55f,-.30f,  .90f, .70f,  .15f, .95f,  .00f, .05f }, 1, .50f, .00f, 1,  12, .35f, .45f, .60f, 0, 1.0f, .35f, 0, 0, 0, 0, 1 },
-        { "En la cola",   {  .60f,-.50f,  .85f,-.25f,  .95f,-.55f, -.55f,-.25f }, 2, .50f, .00f, 1, -12, .30f, .35f, .80f, 1, 1.0f, .60f, 0, 0, 0, 0, 1 },
-        { "Mangu",        {  .30f, .25f,  .40f, .00f,  .50f,-.35f, -.30f, .30f }, 1, .45f, .00f, 1,   0, .30f, .30f, .40f, 2, .90f, .45f, 0, 0, 0, 1 },
-        { "Hielo",        { -.70f, .85f,  .35f, .90f,  .10f, .90f,  .80f,-.20f }, 3, .70f, .00f, 1,  12, .40f, .30f, .25f, 1, .80f, .40f, 0, 0, 0, 0, 1 },
-        { "Aire de qué",  {  .00f, .50f,  .10f, .30f,  .25f, .10f, -.10f, .92f }, 2, .40f, .00f, 1,   0, .30f, .25f, .30f, 1, .60f, .35f, 2, 0, 0, 0, 1 },
-        { "Maniatic",     { -.75f, .90f,  .20f, .20f,  .55f,-.60f,  .40f, .75f }, 3, .45f, .60f, 1,   0, .80f, .40f, .30f, 0, .60f, .50f, 1, 1, 0, 0 },
-        { "Dembow Fuego", { -.40f, .65f, -.10f, .20f,  .30f,-.55f,  .10f, .55f }, 3, .55f, .90f, 1,   0, .25f, .20f, .25f, 0, .50f, .35f, 1, 0, 2, 0 },
-        { "Perreo Lento", {  .10f,-.20f,  .50f,-.10f,  .60f,-.40f, -.55f, .20f }, 1, .60f, .50f, 1, -12, .30f, .30f, .40f, 3, .90f, .50f, 1, 0, 0, 0 },
-        { "Tiguere",      { -.70f, .80f,  .10f, .30f,  .45f,-.20f,  .35f, .65f }, 3, .50f, .50f, 2,   0, .60f, .30f, .30f, 1, .60f, .40f, 1, 1, 0, 0 },
-        { "Malecon",      {  .40f,-.35f,  .90f, .60f,  .35f, .50f, -.15f,-.55f }, 2, .50f, .00f, 1,  12, .30f, .30f, .45f, 2, 1.0f, .40f, 0, 0, 0, 0, 1 },
-        { "Colmado",      { -.10f, .30f,  .20f,-.30f,  .30f,-.20f, -.80f,-.35f }, 1, .45f, .00f, 1,   0, .30f, .20f, .30f, 2, .60f, .40f, 1, 0, 0, 0 },
-        { "Guagua",       { -.60f, .70f,  .05f, .40f,  .50f, .30f,  .40f, .30f }, 2, .40f, .80f, 2,  12, .45f, .30f, .20f, 1, .50f, .40f, 0, 0, 2, 0 },
-        { "Jevi",         {  .10f, .20f,  .30f,-.40f,  .15f,-.30f, -.30f, .88f }, 1, .50f, .00f, 1, -12, .30f, .25f, .40f, 0, .60f, .35f, 2, 0, 0, 0 },
-        { "Vaina Loca",   { -.80f, .90f,  .25f, .10f,  .60f,-.65f,  .50f, .70f }, 3, .50f, .70f, 1,   0, .90f, .40f, .30f, 0, .60f, .50f, 1, 1, 0, 1, 1 },
-        { "Bellaqueo",    { -.60f, .55f,  .15f,-.15f,  .40f,-.45f,  .55f, .35f }, 2, .60f, .70f, 2,   7, .50f, .30f, .20f, 1, .45f, .35f, 1, 0, 2, 0 },
-        { "Madruga",      {  .50f,-.50f,  .95f,-.10f,  .80f,-.40f, -.60f, .10f }, 1, .60f, .00f, 1, -12, .30f, .40f, .70f, 3, 1.0f, .55f, 0, 0, 0, 0, 1 },
-        { "Trap Casa",    { -.70f, .80f, -.10f, .10f,  .35f,-.30f,  .30f, .40f }, 3, .60f, .90f, 2,  12, .30f, .25f, .30f, 0, .50f, .35f, 1, 0, 2, 0 },
-        { "Drill Calle",  { -.60f, .80f, -.20f, .00f,  .30f,-.65f,  .50f, .50f }, 3, .50f, .00f, 1, -12, .40f, .30f, .30f, 0, .50f, .40f, 1, 1, 0, 1 },
-        { "Neon Miami",   { -.20f, .50f,  .60f, .60f,  .40f, .75f, -.20f,-.65f }, 1, .60f, .30f, 1,  12, .30f, .30f, .30f, 2, .90f, .40f, 0, 0, 0, 0, 1 },
-        { "Lluvia Slow",  {  .30f,-.70f,  .85f, .00f,  .70f, .30f, -.40f,-.20f }, 3, .55f, .00f, 1,   0, .35f, .30f, .60f, 3, 1.0f, .55f, 0, 0, 0, 0, 1 },
+        { "Ay Muchacha",  { -.30f, .45f,  .45f, .25f,  .30f,-.25f, -.30f,-.35f }, .80f, .00f, 1, .30f, .25f, .80f, .40f, 0, 0, 0, 0,  .10f, .10f, 0 },
+        { "Volao",        { -.55f, .55f,  .92f, .15f,  .15f,-.10f,  .10f, .05f }, .40f, .00f, 1, .30f, .20f, 1.0f, .35f, 0, 0, 0, 0,  .00f, .20f, 0 },
+        { "Frisao",       {  .10f,-.30f,  .70f, .55f,  .45f,-.30f, -.25f,-.65f }, .70f, .00f, 1, .35f, .30f, .90f, .45f, 0, 0, 0, 0,  .25f, .35f, 1 },
+        { "Concho",       { -.60f, .70f,  .15f, .25f,  .25f,-.20f,  .30f, .30f }, 1.0f, 1.0f, 2, .25f, .20f, .35f, .30f, 1, 0, 2, 0,  .15f, .00f, 0 },
+        { "Cielo",        {  .35f, .20f,  .75f, .75f,  .10f, .90f,  .55f, .10f }, .55f, .00f, 1, .35f, .30f, 1.0f, .35f, 0, 0, 0, 0,  .80f, .85f, 1 },
+        { "En la cola",   {  .45f,-.45f,  .90f,-.55f,  .85f,-.50f, -.85f,-.10f }, .60f, .00f, 1, .30f, .35f, 1.0f, .65f, 0, 0, 0, 0, -.85f, .00f, 1 },
+        { "Mangu",        {  .30f, .30f,  .35f, .10f,  .40f,-.35f, -.20f, .45f }, .85f, .60f, 1, .35f, .30f, .55f, .40f, 1, 0, 0, 1,  .05f, .00f, 0 },
+        { "Hielo",        { -.70f, .85f,  .55f, .85f,  .20f, .95f,  .85f, .10f }, .80f, .00f, 1, .40f, .25f, .90f, .30f, 0, 0, 0, 0,  .90f, 1.0f, 0 },
+        { "Aire de qué",  {  .00f, .45f,  .60f, .80f,  .35f, .70f,  .35f,-.60f }, .45f, .00f, 1, .30f, .20f, 1.0f, .40f, 0, 0, 0, 0,  .50f, .75f, 1 },
+        { "Maniatic",     { -.75f, .85f,  .15f, .10f,  .40f,-.30f,  .10f, .90f }, 1.0f, .50f, 2, .60f, .45f, .30f, .30f, 2, 1, 0, 0,  .00f, .00f, 0 },
+        { "Dembow Fuego", { -.40f, .65f,  .10f, .20f,  .55f,-.35f,  .20f, .85f }, .90f, .90f, 1, .25f, .20f, .25f, .30f, 1, 0, 2, 0,  .20f, .05f, 0 },
+        { "Perreo Lento", {  .15f,-.25f,  .55f,-.35f,  .50f,-.40f, -.65f, .55f }, .75f, .45f, 1, .30f, .30f, .65f, .50f, 1, 0, 0, 0, -.55f, .00f, 0 },
+        { "Tiguere",      { -.65f, .75f,  .20f, .30f,  .65f,-.30f,  .90f, .05f }, .85f, .50f, 2, .55f, .30f, .45f, .55f, 0, 1, 0, 0,  .45f, .25f, 0 },
+        { "Malecon",      { -.30f, .40f,  .55f, .55f,  .60f,-.40f,  .35f,-.35f }, .55f, .00f, 1, .30f, .30f, .85f, .55f, 0, 0, 0, 0,  .50f, .45f, 1 },
+        { "Colmado",      { -.15f, .35f, -.45f,-.25f,  .25f,-.20f, -.90f, .35f }, .70f, .00f, 1, .30f, .20f, .45f, .35f, 1, 0, 0, 0, -.30f, .00f, 0 },
+        { "Guagua",       { -.65f, .65f,  .05f, .20f,  .85f,-.45f,  .25f,-.40f }, .60f, .95f, 2, .45f, .25f, .40f, .60f, 0, 0, 2, 0,  .30f, .10f, 0 },
+        { "Jevi",         {  .10f, .20f,  .25f, .00f,  .15f,-.10f, -.85f,-.45f }, .60f, .00f, 1, .30f, .20f, .50f, .25f, 2, 0, 0, 0, -.45f, .00f, 0 },
+        { "Vaina Loca",   { -.85f, .90f,  .40f, .20f, -.55f,-.55f,  .55f, .75f }, 1.0f, .75f, 1, .70f, .45f, .55f, .50f, 2, 1, 0, 1,  .10f, .00f, 1 },
+        { "Bellaqueo",    { -.45f, .50f,  .20f, .45f,  .35f,-.20f,  .70f,-.55f }, .75f, .35f, 1, .35f, .25f, .55f, .35f, 0, 0, 0, 0,  .40f, .30f, 0 },
+        { "Madruga",      {  .50f,-.55f,  .80f,-.75f,  .75f,-.60f, -.90f, .00f }, .50f, .00f, 1, .30f, .35f, 1.0f, .55f, 0, 0, 0, 0, -.95f, .00f, 1 },
+        { "Trap Casa",    { -.75f, .75f,  .10f, .15f,  .30f,-.25f,  .30f, .70f }, 1.0f, 1.0f, 2, .20f, .15f, .30f, .35f, 1, 0, 2, 0,  .30f, .10f, 0 },
+        { "Drill Calle",  { -.60f, .80f,  .15f,-.10f,  .45f,-.30f,  .45f, .60f }, .95f, .55f, 1, .45f, .35f, .35f, .35f, 2, 1, 0, 1, -.15f, .00f, 0 },
+        { "Neon Miami",   { -.20f, .50f,  .45f, .85f,  .30f, .85f,  .60f,-.50f }, .60f, .30f, 1, .30f, .25f, .85f, .35f, 0, 0, 0, 0,  .65f, .70f, 1 },
+        { "Lluvia Slow",  {  .30f,-.65f,  .85f,-.30f,  .70f,-.45f, -.75f,-.35f }, .55f, .00f, 1, .35f, .30f, 1.0f, .60f, 0, 0, 0, 0, -.60f, .00f, 1 },
     };
 }
 
@@ -74,6 +73,7 @@ OdStartProcessor::OdStartProcessor()
     pTexVol = P ("texvol");
     pScon = P ("scon"); pGranAmt = P ("granamt"); pDeep = P ("deepfx"); pReverse = P ("reverse"); pTuning = P ("tuning");
     pShimmer = P ("shimmer"); pGrFb = P ("grfb");
+    pTone = P ("tone"); pAir = P ("air"); pLowCut = P ("lowcut");
     pGenMode = P ("genmode"); pGenLvl = P ("genlvl"); pGate = P ("gate"); pGateRate = P ("gaterate");
     for (int k = 0; k < 4; ++k) { pO[(size_t) k * 2] = P ((juce::String ("o") + juce::String (k + 1) + "x").toRawUTF8()); pO[(size_t) k * 2 + 1] = P ((juce::String ("o") + juce::String (k + 1) + "y").toRawUTF8()); }
 
@@ -138,6 +138,10 @@ juce::AudioProcessorValueTreeState::ParameterLayout OdStartProcessor::createLayo
             l.add (std::make_unique<AudioParameterFloat> (ParameterID { id, 1 }, "Orb " + id,
                     NormalisableRange<float> (0.0f, 1.0f, 0.001f), (texPresets[0].o[k * 2 + a] + 1.0f) * 0.5f));
         }
+    F ("tone", "Tone", -1.0f, 1.0f, 0.001f, 0.0f);
+    F ("air", "Air", 0.0f, 1.0f, 0.001f, 0.0f);
+    C ("lowcut", "Low Cut", StringArray { "OFF", "100", "180", "300" }, 2);
+    B ("drift", "Drift", false);
     C ("genmode", "Generator", StringArray { "OFF", "PAD", "AIR", "BELLS" }, 1);
     F ("genlvl", "Generator Level", 0.0f, 1.0f, 0.001f, 0.5f);
     F ("gate", "Gate", 0.0f, 1.0f, 0.001f, 0.0f);
@@ -429,13 +433,12 @@ void OdStartProcessor::applyTexPreset (int idx)
     set ("texpreset", (float) idx);
     static const char* ids[8] = { "o1x", "o1y", "o2x", "o2y", "o3x", "o3y", "o4x", "o4y" };
     for (int i = 0; i < 8; ++i) set (ids[i], (t.o[i] + 1.0f) * 0.5f);
-    set ("granamt", 1.0f);
-    set ("genmode", (float) t.gen); set ("genlvl", t.genLvl); set ("gate", t.gate); set ("gaterate", (float) t.gateRate);
-    set ("grpitch", (float) t.pitch); set ("grspread", t.spread); set ("grfb", t.fb); set ("groffset", t.offset);
-    set ("tuning", (float) t.tuning); set ("revmix", t.revMix); set ("dlyfb", t.dlyFb);
+    set ("granamt", t.gran); set ("gate", t.gate); set ("gaterate", (float) t.gateRate);
+    set ("grspread", t.spread); set ("grfb", t.fb); set ("revmix", t.revMix); set ("dlyfb", t.dlyFb);
     set ("sattype", (float) t.satType); set ("glitch", (float) t.glitch); set ("grquant", (float) t.quant);
-    set ("reverse", (float) t.reverse);
-    set ("fxonly", (float) t.fxOnly);
+    set ("reverse", (float) t.reverse); set ("fxonly", (float) t.fxOnly);
+    set ("tone", t.tone); set ("air", t.air);
+    set ("genmode", 0); set ("grpitch", 0); set ("groffset", 0.25f);
     set ("grdir", 0); set ("grshape", 0); set ("grfreeze", 0); set ("grwidth", 0.9f);
 }
 
@@ -637,33 +640,40 @@ void OdStartProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
         {
             x = pO[(size_t) k * 2]->load() * 2.0f - 1.0f;
             y = pO[(size_t) k * 2 + 1]->load() * 2.0f - 1.0f;
+            if (driftS > 0.001f)        // deriva lenta: los circulos se mueven solos alrededor de su posicion
+            {
+                static const float rx[4] = { 0.071f, 0.053f, 0.089f, 0.043f }, ry[4] = { 0.047f, 0.079f, 0.059f, 0.097f };
+                x += driftS * 0.38f * (float) std::sin (driftPh * rx[k] * 6.2831853 + k * 1.7);
+                y += driftS * 0.38f * (float) std::cos (driftPh * ry[k] * 6.2831853 + k * 0.9);
+            }
             float r = std::sqrt (x * x + y * y);
             if (r > 1.0f) { x /= r; y /= r; r = 1.0f; }
             a = std::pow (r, 0.85f);
         };
+        driftS += ((apvts.getRawParameterValue ("drift")->load() > 0.5f ? 1.0f : 0.0f) - driftS) * 0.002f * (float) numSamples / 64.0f;
+        driftPh += (double) numSamples / sr;
         float x1, y1, a1, x2, y2, a2, x3, y3, a3, x4, y4, a4;
         orbVals (0, x1, y1, a1); orbVals (1, x2, y2, a2); orbVals (2, x3, y3, a3); orbVals (3, x4, y4, a4);
 
         TextureEngine::Params tp;
-        // GRAIN: x = tamano del grano, y = densidad, distancia = cantidad
+        // GRAIN: x = tamano del grano, y = densidad, distancia = cantidad (siempre a la altura original)
         tp.granLevel = pGranAmt->load() * a1 * 1.25f;
         tp.sizeSec   = 0.02f * std::pow (25.0f, (x1 + 1.0f) * 0.5f);
         tp.density   = 3.0f * std::pow (18.0f, (y1 + 1.0f) * 0.5f);
-        tp.pitchSt   = pGrPitch->load();
+        tp.pitchSt   = 0.0f;
         tp.offsetSec = 0.02f * std::pow (75.0f, pGrOffset->load());
         tp.spread    = pGrSpread->load();
         tp.width     = pGrWidth->load();
         tp.grFb      = pGrFb->load() * 0.7f;
-        tp.tuning    = (int) pTuning->load();
+        tp.tuning    = 1;
         tp.dir       = pReverse->load() > 0.5f ? 1 : (int) pGrDir->load();
         tp.shape     = (int) pGrShape->load();
         tp.quant     = (int) pGrQuant->load();
         tp.freeze    = pGrFreeze->load() > 0.5f;
         tp.gridSamples = samplesPerBeat * 0.25;
 
-        // generador y gate de tempo (siguen el ritmo de la melodia)
-        tp.genMode  = (int) pGenMode->load();
-        tp.genLevel = pGenLvl->load();
+        tp.genMode  = 0;
+        tp.genLevel = 0.0f;
         const double gb = (double) gateBeats[juce::jlimit (0, 2, (int) pGateRate->load())];
         tp.gateDepth   = pGate->load();
         tp.gateSamples = gb * samplesPerBeat;
@@ -675,29 +685,34 @@ void OdStartProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
         tp.glRev        = pGlRev->load();
         tp.glReps       = juce::roundToInt (pGlRep->load() * 5.0f);
 
-        // GRIT: x<0 filtro paso bajo, x>0 paso alto; y>0 drive limpio, y<0 chorus
+        // GRIT: x<0 filtro paso bajo, x>0 paso alto; y>0 saturacion limpia, y<0 chorus
         tp.satType = (int) pSatType->load();
-        tp.drive   = a4 * std::max (0.0f, y4);
+        tp.drive   = a4 * std::max (0.0f, y4) * 1.15f;
         tp.chorus  = a4 * std::max (0.0f, -y4);
-        tp.lpHz    = 16000.0f * std::pow (450.0f / 16000.0f, a4 * std::max (0.0f, -x4));
-        tp.hpHz    = 20.0f * std::pow (2000.0f / 20.0f, a4 * std::max (0.0f, x4));
+        tp.lpHz    = 16000.0f * std::pow (380.0f / 16000.0f, a4 * std::max (0.0f, -x4));
+        tp.hpHz    = 20.0f * std::pow (2400.0f / 20.0f, a4 * std::max (0.0f, x4));
 
-        // SHINE: x = tiempo del eco, y = eco (abajo) -> shimmer (arriba)
-        const float ws = (y3 + 1.0f) * 0.5f;
-        tp.dlyMix     = a3 * (1.0f - 0.65f * ws) * 0.9f;
+        // color: tono (oscuro<->brillante) y aire, sin tocar la nota; corte de graves elegible
+        static const float lowCuts[4] = { 0.0f, 100.0f, 180.0f, 300.0f };
+        tp.tone     = pTone->load();
+        tp.air      = juce::jlimit (0.0f, 1.0f, pAir->load() + a3 * std::max (0.0f, y3));
+        tp.lowCutHz = lowCuts[juce::jlimit (0, 3, (int) pLowCut->load())];
+
+        // SHINE: x = tiempo del eco, y = eco (abajo) -> aire brillante (arriba)
+        tp.dlyMix     = a3 * (1.0f - 0.8f * std::max (0.0f, y3)) * 1.1f;
         tp.dlySamples = (float) juce::jmin (samplesPerBeat * (double) dlyBeats[juce::jlimit (0, 3, (int) ((x3 + 1.0f) * 2.0f))], 250000.0);
-        tp.dlyFb      = pDlyFb->load() * 0.7f;
+        tp.dlyFb      = pDlyFb->load() * 0.75f;
         engine.setParams (tp);
 
         // SPACE: x = tamano de sala, y = brillo, distancia = cantidad
         SpaceFx::Params sp;
         sp.size = (x2 + 1.0f) * 0.5f;
         sp.damp = 0.85f - 0.8f * (y2 + 1.0f) * 0.5f;
-        sp.shimmer = a3 * ws;
+        sp.shimmer = 0.0f;
         space.setParams (sp);
         revLvlT = a2 * pRevMix->load() * 1.1f;
-        sendT   = a2 * 0.5f + a3 * ws * 0.35f;
-        shLvlT  = a3 * ws * 0.55f;
+        sendT   = a2 * 0.55f;
+        shLvlT  = 0.0f;
 
         if (havePpq && playing)
         {
@@ -819,7 +834,7 @@ void OdStartProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
             const float srcL = needXo ? (bandS > 0.5f ? loA[0] : dryA[0]) : dryA[0];
             const float srcR = needXo ? (bandS > 0.5f ? loA[1] : dryA[1]) : dryA[1];
             float tl = 0.0f, tr = 0.0f;
-            engine.process (srcL, srcR, wgt, (t2 - 0.5f) * 24.0f, (t1 - 0.5f) * 6.0f, tl, tr);
+            engine.process (srcL, srcR, wgt, (t2 - 0.5f) * 2.0f, (t1 - 0.5f) * 6.0f, tl, tr);
 
             // espacio: reverb + shimmer, con ducking para que cada cosa tenga su sitio
             revLvlS += (revLvlT - revLvlS) * aParam;
@@ -835,7 +850,7 @@ void OdStartProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
             // nivelador: la textura nunca tapa a la melodia (evita saturar la mezcla)
             pTexS += ((tl * tl + tr * tr) * 0.5f - pTexS) * aPow;
             pInS  += ((srcL * srcL + srcR * srcR) * 0.5f - pInS) * aPow;
-            const float levT = std::min (1.0f, std::sqrt (std::max (pInS * 1.0f, 0.003f) / (pTexS + 1.0e-9f)));
+            const float levT = std::min (1.0f, std::sqrt (std::max (pInS * 0.12f, 0.0006f) / (pTexS + 1.0e-9f)));
             levG += (levT - levG) * (levT < levG ? aLevDown : aLevUp);
             tl *= levG; tr *= levG;
 
@@ -867,7 +882,7 @@ void OdStartProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
             texAmtS  += (amtT - texAmtS) * aParam;
             texMixS  += (tmixT - texMixS) * aParam;
             texVolS  += (volT - texVolS) * aParam;
-            const float amt = texGain * texAmtS * 2.4f * texMixS * texVolS;
+            const float amt = texGain * texAmtS * (fxOnly ? 4.4f : 2.4f) * texMixS * texVolS;
             dryS += ((fxOnly ? 1.0f - texGain : 1.0f) - dryS) * aParam;   // melodia fuera: solo suenan los FX
             for (int c2 = 0; c2 < numCh; ++c2)
                 main.setSample (c2, i, main.getSample (c2, i) * dryS + (c2 == 0 ? tL[i] : tR[i]) * amt);
@@ -887,6 +902,12 @@ void OdStartProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
     }
 
     keyPos.store (ki);
+    {
+        float pk = 0.0f;
+        for (int c2 = 0; c2 < numCh; ++c2) pk = std::max (pk, main.getMagnitude (c2, 0, numSamples));
+        uiOutS = std::max (uiOutS * 0.9f, pk);
+        uiOutLevel.store (uiOutS);
+    }
     uiTexLevel.store (uiTexS);
     uiInLevel.store (uiInS);
     for (int k = 0; k < waveBinsCount; ++k)
