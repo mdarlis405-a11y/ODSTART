@@ -139,7 +139,7 @@ private:
     };
     Limiter limiter;
     int lookAhead = 96;
-    float pTexS = 0.0f, pInS = 0.0f, levG = 1.0f, shLvlS = 0.0f;
+    float dryS = 1.0f, pTexS = 0.0f, pInS = 0.0f, levG = 1.0f, shLvlS = 0.0f;
     juce::AudioBuffer<float> texBuf;
 
     double sr = 44100.0;

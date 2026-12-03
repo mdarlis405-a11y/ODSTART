@@ -16,33 +16,34 @@ namespace
         int tuning;
         float revMix, dlyFb;
         int satType, glitch, quant, reverse;
+        int fxOnly = 0;
     };
 
     const TexPreset texPresets[] = {
         { "Ay Muchacha",  { -.20f, .45f,  .45f, .35f,  .25f, .55f,  .05f,-.35f }, 1, .50f, .00f, 1,   0, .30f, .25f, .35f, 1, .90f, .40f, 0, 0, 0, 0 },
         { "Volao",        { -.50f, .70f,  .30f, .75f,  .55f, .80f,  .55f, .20f }, 3, .60f, .00f, 1,  12, .40f, .30f, .25f, 2, .80f, .45f, 0, 0, 0, 0 },
-        { "Frisao",       {  .10f,-.30f,  .75f, .30f, -.10f, .40f, -.45f,-.70f }, 1, .70f, .00f, 1,   0, .30f, .30f, .50f, 3, 1.0f, .35f, 0, 0, 0, 0 },
+        { "Frisao",       {  .10f,-.30f,  .75f, .30f, -.10f, .40f, -.45f,-.70f }, 1, .70f, .00f, 1,   0, .30f, .30f, .50f, 3, 1.0f, .35f, 0, 0, 0, 0, 1 },
         { "Concho",       { -.55f, .60f,  .10f, .25f,  .35f,-.60f,  .10f, .55f }, 2, .35f, .85f, 2,   0, .25f, .20f, .30f, 1, .60f, .40f, 0, 0, 2, 0 },
-        { "Cielo",        {  .55f,-.30f,  .90f, .70f,  .15f, .95f,  .00f, .05f }, 1, .50f, .00f, 1,  12, .35f, .45f, .60f, 0, 1.0f, .35f, 0, 0, 0, 0 },
-        { "En la cola",   {  .60f,-.50f,  .85f,-.25f,  .95f,-.55f, -.55f,-.25f }, 2, .50f, .00f, 1, -12, .30f, .35f, .80f, 1, 1.0f, .60f, 0, 0, 0, 0 },
+        { "Cielo",        {  .55f,-.30f,  .90f, .70f,  .15f, .95f,  .00f, .05f }, 1, .50f, .00f, 1,  12, .35f, .45f, .60f, 0, 1.0f, .35f, 0, 0, 0, 0, 1 },
+        { "En la cola",   {  .60f,-.50f,  .85f,-.25f,  .95f,-.55f, -.55f,-.25f }, 2, .50f, .00f, 1, -12, .30f, .35f, .80f, 1, 1.0f, .60f, 0, 0, 0, 0, 1 },
         { "Mangu",        {  .30f, .25f,  .40f, .00f,  .50f,-.35f, -.30f, .30f }, 1, .45f, .00f, 1,   0, .30f, .30f, .40f, 2, .90f, .45f, 0, 0, 0, 1 },
-        { "Hielo",        { -.70f, .85f,  .35f, .90f,  .10f, .90f,  .80f,-.20f }, 3, .70f, .00f, 1,  12, .40f, .30f, .25f, 1, .80f, .40f, 0, 0, 0, 0 },
-        { "Aire de qué",  {  .00f, .50f,  .10f, .30f,  .25f, .10f, -.10f, .92f }, 2, .40f, .00f, 1,   0, .30f, .25f, .30f, 1, .60f, .35f, 2, 0, 0, 0 },
+        { "Hielo",        { -.70f, .85f,  .35f, .90f,  .10f, .90f,  .80f,-.20f }, 3, .70f, .00f, 1,  12, .40f, .30f, .25f, 1, .80f, .40f, 0, 0, 0, 0, 1 },
+        { "Aire de qué",  {  .00f, .50f,  .10f, .30f,  .25f, .10f, -.10f, .92f }, 2, .40f, .00f, 1,   0, .30f, .25f, .30f, 1, .60f, .35f, 2, 0, 0, 0, 1 },
         { "Maniatic",     { -.75f, .90f,  .20f, .20f,  .55f,-.60f,  .40f, .75f }, 3, .45f, .60f, 1,   0, .80f, .40f, .30f, 0, .60f, .50f, 1, 1, 0, 0 },
         { "Dembow Fuego", { -.40f, .65f, -.10f, .20f,  .30f,-.55f,  .10f, .55f }, 3, .55f, .90f, 1,   0, .25f, .20f, .25f, 0, .50f, .35f, 1, 0, 2, 0 },
         { "Perreo Lento", {  .10f,-.20f,  .50f,-.10f,  .60f,-.40f, -.55f, .20f }, 1, .60f, .50f, 1, -12, .30f, .30f, .40f, 3, .90f, .50f, 1, 0, 0, 0 },
         { "Tiguere",      { -.70f, .80f,  .10f, .30f,  .45f,-.20f,  .35f, .65f }, 3, .50f, .50f, 2,   0, .60f, .30f, .30f, 1, .60f, .40f, 1, 1, 0, 0 },
-        { "Malecon",      {  .40f,-.35f,  .90f, .60f,  .35f, .50f, -.15f,-.55f }, 2, .50f, .00f, 1,  12, .30f, .30f, .45f, 2, 1.0f, .40f, 0, 0, 0, 0 },
+        { "Malecon",      {  .40f,-.35f,  .90f, .60f,  .35f, .50f, -.15f,-.55f }, 2, .50f, .00f, 1,  12, .30f, .30f, .45f, 2, 1.0f, .40f, 0, 0, 0, 0, 1 },
         { "Colmado",      { -.10f, .30f,  .20f,-.30f,  .30f,-.20f, -.80f,-.35f }, 1, .45f, .00f, 1,   0, .30f, .20f, .30f, 2, .60f, .40f, 1, 0, 0, 0 },
         { "Guagua",       { -.60f, .70f,  .05f, .40f,  .50f, .30f,  .40f, .30f }, 2, .40f, .80f, 2,  12, .45f, .30f, .20f, 1, .50f, .40f, 0, 0, 2, 0 },
         { "Jevi",         {  .10f, .20f,  .30f,-.40f,  .15f,-.30f, -.30f, .88f }, 1, .50f, .00f, 1, -12, .30f, .25f, .40f, 0, .60f, .35f, 2, 0, 0, 0 },
-        { "Vaina Loca",   { -.80f, .90f,  .25f, .10f,  .60f,-.65f,  .50f, .70f }, 3, .50f, .70f, 1,   0, .90f, .40f, .30f, 0, .60f, .50f, 1, 1, 0, 1 },
+        { "Vaina Loca",   { -.80f, .90f,  .25f, .10f,  .60f,-.65f,  .50f, .70f }, 3, .50f, .70f, 1,   0, .90f, .40f, .30f, 0, .60f, .50f, 1, 1, 0, 1, 1 },
         { "Bellaqueo",    { -.60f, .55f,  .15f,-.15f,  .40f,-.45f,  .55f, .35f }, 2, .60f, .70f, 2,   7, .50f, .30f, .20f, 1, .45f, .35f, 1, 0, 2, 0 },
-        { "Madruga",      {  .50f,-.50f,  .95f,-.10f,  .80f,-.40f, -.60f, .10f }, 1, .60f, .00f, 1, -12, .30f, .40f, .70f, 3, 1.0f, .55f, 0, 0, 0, 0 },
+        { "Madruga",      {  .50f,-.50f,  .95f,-.10f,  .80f,-.40f, -.60f, .10f }, 1, .60f, .00f, 1, -12, .30f, .40f, .70f, 3, 1.0f, .55f, 0, 0, 0, 0, 1 },
         { "Trap Casa",    { -.70f, .80f, -.10f, .10f,  .35f,-.30f,  .30f, .40f }, 3, .60f, .90f, 2,  12, .30f, .25f, .30f, 0, .50f, .35f, 1, 0, 2, 0 },
         { "Drill Calle",  { -.60f, .80f, -.20f, .00f,  .30f,-.65f,  .50f, .50f }, 3, .50f, .00f, 1, -12, .40f, .30f, .30f, 0, .50f, .40f, 1, 1, 0, 1 },
-        { "Neon Miami",   { -.20f, .50f,  .60f, .60f,  .40f, .75f, -.20f,-.65f }, 1, .60f, .30f, 1,  12, .30f, .30f, .30f, 2, .90f, .40f, 0, 0, 0, 0 },
-        { "Lluvia Slow",  {  .30f,-.70f,  .85f, .00f,  .70f, .30f, -.40f,-.20f }, 3, .55f, .00f, 1,   0, .35f, .30f, .60f, 3, 1.0f, .55f, 0, 0, 0, 0 },
+        { "Neon Miami",   { -.20f, .50f,  .60f, .60f,  .40f, .75f, -.20f,-.65f }, 1, .60f, .30f, 1,  12, .30f, .30f, .30f, 2, .90f, .40f, 0, 0, 0, 0, 1 },
+        { "Lluvia Slow",  {  .30f,-.70f,  .85f, .00f,  .70f, .30f, -.40f,-.20f }, 3, .55f, .00f, 1,   0, .35f, .30f, .60f, 3, 1.0f, .55f, 0, 0, 0, 0, 1 },
     };
 }
 
@@ -126,6 +127,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout OdStartProcessor::createLayo
     F ("granamt", "Granulator", 0.0f, 1.0f, 0.001f, 1.0f);
     F ("deepfx", "Deep FX", 0.0f, 1.0f, 0.001f, 0.55f);
     B ("reverse", "Reverse", false);
+    B ("fxonly", "FX Only", false);
     C ("tuning", "Tuning", StringArray { "OCT", "5TH", "MAJ", "MIN" }, 1);
     F ("shimmer", "Shimmer", 0.0f, 1.0f, 0.001f, 0.35f);
     F ("grfb", "Grain Feedback", 0.0f, 1.0f, 0.001f, 0.25f);
@@ -433,6 +435,7 @@ void OdStartProcessor::applyTexPreset (int idx)
     set ("tuning", (float) t.tuning); set ("revmix", t.revMix); set ("dlyfb", t.dlyFb);
     set ("sattype", (float) t.satType); set ("glitch", (float) t.glitch); set ("grquant", (float) t.quant);
     set ("reverse", (float) t.reverse);
+    set ("fxonly", (float) t.fxOnly);
     set ("grdir", 0); set ("grshape", 0); set ("grfreeze", 0); set ("grwidth", 0.9f);
 }
 
@@ -549,7 +552,7 @@ void OdStartProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     lookAhead = (int) std::ceil (0.002 * sampleRate);
     limiter.prepare (sampleRate, lookAhead);
     setLatencySamples (lookAhead);
-    pTexS = pInS = 0.0f; levG = 1.0f; shLvlS = 0.0f;
+    dryS = 1.0f; pTexS = pInS = 0.0f; levG = 1.0f; shLvlS = 0.0f;
     texBuf.setSize (2, maxBlock);
     texBuf.clear();
 
@@ -854,6 +857,7 @@ void OdStartProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
     // ---------------- mezcla de la textura
     if (texActive)
     {
+        const bool fxOnly = apvts.getRawParameterValue ("fxonly")->load() > 0.5f;
         const float amtT = pTexAmt->load(), tmixT = pTexMix->load(), volT = pTexVol->load() * 2.0f;
         const float* tL = texBuf.getReadPointer (0);
         const float* tR = texBuf.getReadPointer (1);
@@ -864,8 +868,9 @@ void OdStartProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
             texMixS  += (tmixT - texMixS) * aParam;
             texVolS  += (volT - texVolS) * aParam;
             const float amt = texGain * texAmtS * 2.4f * texMixS * texVolS;
+            dryS += ((fxOnly ? 1.0f - texGain : 1.0f) - dryS) * aParam;   // melodia fuera: solo suenan los FX
             for (int c2 = 0; c2 < numCh; ++c2)
-                main.setSample (c2, i, main.getSample (c2, i) + (c2 == 0 ? tL[i] : tR[i]) * amt);
+                main.setSample (c2, i, main.getSample (c2, i) * dryS + (c2 == 0 ? tL[i] : tR[i]) * amt);
         }
     }
 

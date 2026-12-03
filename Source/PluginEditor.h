@@ -12,27 +12,22 @@ struct Palette
 
 namespace Theme
 {
-    // colores sueltos de la pantalla de sidechain (violeta neon + toques de azul cielo)
-    inline const juce::Colour bg      { 0xff07050f };
-    inline const juce::Colour bgTop   { 0xff150a2b };
-    inline const juce::Colour panel   { 0xff0f0b1f };
-    inline const juce::Colour accent  { 0xffa855f7 };
-    inline const juce::Colour accent2 { 0xffff2bd6 };
-    inline const juce::Colour text    { 0xffeee6ff };
-    inline const juce::Colour dim     { 0xff7a6aa6 };
-    inline const juce::Colour sky     { 0xff38bdf8 };
-    inline const juce::Colour skyLight{ 0xffbfe8ff };
-    inline const juce::Colour skyDim  { 0xff7a8fb8 };
+    // una sola paleta para todo el plugin: negro mate con verde menta claro tirando a azul cielo
+    inline const juce::Colour bg      { 0xff050708 };
+    inline const juce::Colour bgTop   { 0xff0b1013 };
+    inline const juce::Colour panel   { 0xff0a0e11 };
+    inline const juce::Colour accent  { 0xffa98bff };   // violeta (predomina)
+    inline const juce::Colour accent2 { 0xff8ccfff };   // azul claro (contraste)
+    inline const juce::Colour text    { 0xffe9f5f3 };
+    inline const juce::Colour dim     { 0xff6d878d };
+    inline const juce::Colour sky     { 0xff86e8cf };   // menta (contraste)
+    inline const juce::Colour skyLight{ 0xffd9ccff };
+    inline const juce::Colour skyDim  { 0xff6f8f99 };
 
-    // pantalla de sidechain: predomina el violeta
-    inline const Palette sidechain { bg, bgTop, panel, juce::Colour (0xff120c22), juce::Colour (0xff3b2f5e),
-                                     accent, accent2, text, dim, juce::Colour (0xff2a2142),
-                                     juce::Colour (0xff151026), juce::Colour (0xffffffff) };
-    // pantalla de texturas: predomina el azul cielo, el violeta sigue presente
-    inline const Palette texture   { juce::Colour (0xff06122a), juce::Colour (0xff0a1d3f), juce::Colour (0xff0a1a36),
-                                     juce::Colour (0xff0b1f40), juce::Colour (0xff2a4a7a),
-                                     sky, accent, juce::Colour (0xffe6f4ff), juce::Colour (0xff7fa3cf),
-                                     juce::Colour (0xff1b3560), juce::Colour (0xff0c2147), juce::Colour (0xff06122a) };
+    inline const Palette sidechain { bg, bgTop, panel, juce::Colour (0xff0e1519), juce::Colour (0xff26363c),
+                                     accent, accent2, text, dim, juce::Colour (0xff1b272c),
+                                     juce::Colour (0xff10181c), juce::Colour (0xfff2fffb) };
+    inline const Palette texture = sidechain;
 }
 
 class NeonLookAndFeel : public juce::LookAndFeel_V4
@@ -305,6 +300,7 @@ private:
     PortalOrb orbGran, orbSpace, orbShine, orbDirt;
     TexPresetBar presetBar;
     juce::ToggleButton reverseBtn { "REVERSE" };
+    juce::ToggleButton fxOnlyBtn { "FX ONLY" };
     PillGroup tuningPills;
     juce::Slider dryWet;
     WaveStrip wave;
@@ -318,7 +314,7 @@ private:
     std::vector<juce::Component*> allControls;
 
     std::unique_ptr<SA> aDryWet;
-    std::unique_ptr<BA> aOn, aReverse;
+    std::unique_ptr<BA> aOn, aReverse, aFxOnly;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (TexturePage)
 };

@@ -140,7 +140,7 @@ void NeonLookAndFeel::drawRotarySlider (juce::Graphics& g, int x, int y, int w, 
         val.addCentredArc (c.x, c.y, arcR, arcR, 0.0f, startAngle, angle, true);
         for (int i = 3; i >= 1; --i)
         {
-            g.setColour (pal.primary.withAlpha (0.10f));
+            g.setColour (pal.primary.withAlpha (0.04f));
             g.strokePath (val, juce::PathStrokeType (thick + (float) i * 4.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
         }
         g.setGradientFill (juce::ColourGradient (pal.primary, c.x - arcR, c.y, pal.secondary, c.x + arcR, c.y, false));
@@ -175,7 +175,7 @@ void NeonLookAndFeel::drawLinearSlider (juce::Graphics& g, int x, int y, int w, 
     {
         // control ancho y elegante: carril de cristal con marcas finas y un cursor vertical
         auto tr = juce::Rectangle<float> ((float) x + 6.0f, (float) y + (float) h * 0.5f - 11.0f, (float) w - 12.0f, 22.0f);
-        g.setColour (juce::Colour (0xff07040f));
+        g.setColour (juce::Colour (0xff040607));
         g.fillRoundedRectangle (tr, 8.0f);
         auto fill = tr.withRight (juce::jlimit (tr.getX() + 4.0f, tr.getRight(), pos));
         g.setGradientFill (juce::ColourGradient (pal.primary.withAlpha (0.20f), tr.getX(), 0.0f, Theme::sky.withAlpha (0.55f), tr.getRight(), 0.0f, false));
@@ -711,12 +711,12 @@ void CurveView::paint (juce::Graphics& g)
     auto full = getLocalBounds().toFloat();
     g.setGradientFill (juce::ColourGradient (pal.panel2.brighter (0.05f), 0.0f, 0.0f, pal.bg, 0.0f, full.getBottom(), false));
     g.fillRoundedRectangle (full, 14.0f);
-    g.setColour (texStyle ? pal.border : juce::Colour (0xff3a4f8a));
+    g.setColour (texStyle ? pal.border : juce::Colour (0xff3a3560));
     g.drawRoundedRectangle (full.reduced (0.5f), 14.0f, 1.2f);
 
     const auto b = area();
 
-    g.setColour (juce::Colour (0xff7a8fd6).withAlpha (0.16f));
+    g.setColour (juce::Colour (0xff8ccfff).withAlpha (0.16f));
     for (int i = 1; i < 4; ++i)
     {
         const float yy = b.getY() + b.getHeight() * (float) i / 4.0f;
@@ -1087,7 +1087,7 @@ void PowerButton::paintButton (juce::Graphics& g, bool over, bool)
         g.setColour (Theme::accent.withAlpha (0.22f));
         g.fillEllipse (c.x - r * 1.15f, c.y - r * 1.15f, r * 2.3f, r * 2.3f);
     }
-    g.setColour (juce::Colour (0xff0a0714));
+    g.setColour (juce::Colour (0xff060a0c));
     g.fillEllipse (c.x - r, c.y - r, r * 2.0f, r * 2.0f);
     g.setColour (on ? Theme::accent : Theme::dim.withAlpha (over ? 0.9f : 0.5f));
     g.drawEllipse (c.x - r, c.y - r, r * 2.0f, r * 2.0f, 1.4f);
@@ -1194,7 +1194,7 @@ void PortalOrb::paint (juce::Graphics& g)
     const float py = amount, px = readNorm (pX);
     const float act = on ? 1.0f : 0.4f;
 
-    juce::ColourGradient bg (juce::Colour (0xff160b2e), c.x, c.y, juce::Colour (0xff05030d), c.x + R, c.y + R, true);
+    juce::ColourGradient bg (juce::Colour (0xff0d1a1d), c.x, c.y, juce::Colour (0xff030506), c.x + R, c.y + R, true);
     g.setGradientFill (bg);
     g.fillEllipse (d);
 
@@ -1212,13 +1212,13 @@ void PortalOrb::paint (juce::Graphics& g)
         const auto col = juce::Colour (Theme::accent).interpolatedWith (tint, q.rad);
         g.setColour (col.withAlpha (0.30f * q.bright * act));
         g.drawLine ({ p0, p1 }, 1.0f);
-        g.setColour (juce::Colour (0xfff1e8ff).withAlpha (0.8f * q.bright * act));
+        g.setColour (juce::Colour (0xffeafaf6).withAlpha (0.8f * q.bright * act));
         g.fillEllipse (p0.x - 1.1f, p0.y - 1.1f, 2.2f, 2.2f);
     }
     const float coreR = 3.5f + 9.0f * (lvl + 0.4f * inLvl) * act;
     g.setColour (tint.withAlpha (0.16f * act));
     g.fillEllipse (c.x - coreR * 2.2f, c.y - coreR * 2.2f, coreR * 4.4f, coreR * 4.4f);
-    g.setColour (juce::Colour (0xfff1e8ff).withAlpha (0.9f * act));
+    g.setColour (juce::Colour (0xffeafaf6).withAlpha (0.9f * act));
     g.fillEllipse (c.x - coreR * 0.45f, c.y - coreR * 0.45f, coreR * 0.9f, coreR * 0.9f);
     g.restoreState();
 
@@ -1226,7 +1226,7 @@ void PortalOrb::paint (juce::Graphics& g)
     juce::ColourGradient ring (juce::Colour (Theme::accent), d.getX(), d.getY(), tint, d.getRight(), d.getBottom(), false);
     ring.multiplyOpacity (on ? 1.0f : 0.55f);
     g.setGradientFill (ring);
-    g.drawEllipse (d, 1.6f);
+    g.drawEllipse (d, 1.2f);
 
     // titulo y ayuda
     auto cap = getLocalBounds().toFloat().removeFromBottom (34.0f);
@@ -1347,7 +1347,7 @@ void TexPresetBar::mouseDown (const juce::MouseEvent& e)
 void TexPresetBar::paint (juce::Graphics& g)
 {
     auto b = getLocalBounds().toFloat();
-    g.setColour (juce::Colour (0xff07040f));
+    g.setColour (juce::Colour (0xff040607));
     g.fillRoundedRectangle (b, 10.0f);
     g.setColour (Theme::sidechain.border);
     g.drawRoundedRectangle (b.reduced (0.5f), 10.0f, 1.0f);
@@ -1410,6 +1410,7 @@ TexturePage::TexturePage (OdStartProcessor& p)
         addAndMakeVisible (*o);
     addAndMakeVisible (presetBar);
     addAndMakeVisible (reverseBtn);
+    addAndMakeVisible (fxOnlyBtn);
     addAndMakeVisible (tuningPills);
     addAndMakeVisible (wave);
     addAndMakeVisible (granKnob);
@@ -1435,6 +1436,7 @@ TexturePage::TexturePage (OdStartProcessor& p)
     auto& a = proc.apvts;
     aOn      = std::make_unique<BA> (a, "texture", onBtn);
     aReverse = std::make_unique<BA> (a, "reverse", reverseBtn);
+    aFxOnly = std::make_unique<BA> (a, "fxonly", fxOnlyBtn);
     aGranKnob = std::make_unique<SA> (a, "granamt", granKnob);
     granKnob.textFromValueFunction = [] (double v) { return juce::String (juce::roundToInt (v * 100.0)) + "%"; };
     granKnob.valueFromTextFunction = [] (const juce::String& t) { return t.retainCharacters ("0123456789.").getDoubleValue() / 100.0; };
@@ -1442,7 +1444,7 @@ TexturePage::TexturePage (OdStartProcessor& p)
     aDryWet  = std::make_unique<SA> (a, "texmix", dryWet);
 
     for (auto* c : std::initializer_list<juce::Component*> {
-             &orbGran, &orbSpace, &orbShine, &orbDirt, &presetBar, &reverseBtn, &tuningPills, &dryWet,
+             &orbGran, &orbSpace, &orbShine, &orbDirt, &presetBar, &reverseBtn, &fxOnlyBtn, &tuningPills, &dryWet,
              &wave, &granKnob, &granLabel, &curveView, &curveTabs })
         allControls.push_back (c);
 
@@ -1476,15 +1478,15 @@ void TexturePage::paint (juce::Graphics& g)
 
     drawThinTitle (g, "FRISAO TEXTURE", { 190.0f, 9.0f, 520.0f, 32.0f }, true, Theme::accent, 1.45f, 0.8f);
 
-    auto panel = [&] (juce::Rectangle<float> r)
+    auto panel = [&] (juce::Rectangle<float> r, juce::Colour fill)
     {
-        g.setColour (juce::Colour (0xff0a0615));
-        g.fillRoundedRectangle (r, 18.0f);
-        g.setColour (P.border.withAlpha (0.7f));
-        g.drawRoundedRectangle (r.reduced (0.5f), 18.0f, 1.0f);
+        g.setColour (fill);
+        g.fillRoundedRectangle (r, 16.0f);
+        g.setColour (P.border.withAlpha (0.6f));
+        g.drawRoundedRectangle (r.reduced (0.5f), 16.0f, 1.0f);
     };
-    panel ({ 22.0f, 50.0f, 560.0f, 516.0f });
-    panel ({ 592.0f, 50.0f, 286.0f, 516.0f });
+    panel ({ 22.0f, 50.0f, 560.0f, 516.0f }, juce::Colour (0xff040607));
+    panel ({ 592.0f, 50.0f, 286.0f, 516.0f }, juce::Colour (0xff101619));
 
     g.setFont (boldFont (10.0f));
     g.setColour (P.dim);
@@ -1509,6 +1511,7 @@ void TexturePage::resized()
     curveView.setBounds (600, 140, 270, 152);
 
     reverseBtn.setBounds (604, 302, 90, 26);
+    fxOnlyBtn.setBounds (604, 404, 76, 26);
     tuningPills.setBounds (704, 302, 162, 26);
 
     granLabel.setBounds (655, 334, 160, 14);
