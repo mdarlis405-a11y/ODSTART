@@ -65,6 +65,14 @@ private:
     Palette pal;
 };
 
+// Boton de encendido (icono de power) ligado a un parametro bool
+class PowerButton : public juce::ToggleButton
+{
+public:
+    PowerButton() : juce::ToggleButton ("") { setClickingTogglesState (true); }
+    void paintButton (juce::Graphics&, bool over, bool down) override;
+};
+
 // Grupo de pildoras ligado a un parametro de tipo lista
 class PillGroup : public juce::Component
 {
@@ -212,7 +220,9 @@ private:
     juce::Slider mix, depth, xover;
     juce::Label lDepth;
     juce::ToggleButton band { "BAND" }, listen;
-    PillButton texBtn { "TEXTURA", Theme::sky, 1, true, Theme::sidechain };
+    PillButton texBtn { "TEXTURE", Theme::sky, 1, true, Theme::sidechain };
+    PowerButton powerBtn;
+    std::unique_ptr<BA> aPower;
     juce::ParameterAttachment texLed;
 
     std::unique_ptr<SA> aMix, aDepth, aXover;
@@ -221,7 +231,56 @@ private:
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (MainPanel)
 };
 
-// ----------------------- pantalla 2: TEXTURAS (FRISAO TEXTURE) -----------------------
+// Circulo XY tipo Portal: arrastra el punto para controlar dos parametros a la vez
+class PortalOrb : public juce::Component, private juce::Timer
+{
+public:
+    PortalOrb (OdStartProcessor&, const juce::String& idX, const juce::String& idY,
+               const juce::String& title, const juce::String& hint, juce::Colour tint);
+    void paint (juce::Graphics&) override;
+    void mouseDown (const juce::MouseEvent& e) override { setFrom (e, true); }
+    void mouseDrag (const juce::MouseEvent& e) override { setFrom (e, false); }
+    void mouseUp (const juce::MouseEvent&) override;
+    void mouseDoubleClick (const juce::MouseEvent&) override;
+private:
+    struct Particle { float ang, rad, speed, len, bright; };
+    void timerCallback() override;
+    void setFrom (const juce::MouseEvent&, bool begin);
+    void respawn (Particle&, bool anywhere);
+    juce::Rectangle<float> disc() const;
+    juce::Point<float> puck() const;
+
+    OdStartProcessor& proc;
+    juce::RangedAudioParameter *pX, *pY;
+    juce::String title, hint;
+    juce::Colour tint;
+    std::array<Particle, 70> parts;
+    juce::Random rng { 99 };
+    float lvl = 0.0f, inLvl = 0.0f, spin = 0.0f;
+    bool dragging = false;
+};
+
+// Cabecera de sonidos: SAVE, GUARDADOS, nombre y flechas
+class TexPresetBar : public juce::Component
+{
+public:
+    explicit TexPresetBar (OdStartProcessor&);
+    void paint (juce::Graphics&) override;
+    void resized() override;
+    void mouseDown (const juce::MouseEvent&) override;
+private:
+    void choose (int i);
+    void askSaveName();
+    void showMenu();
+    OdStartProcessor& proc;
+    juce::RangedAudioParameter& param;
+    juce::ParameterAttachment attach;
+    int selected = 0;
+    juce::String userName;
+    juce::Rectangle<int> saveRect, usbRect, prevRect, nextRect, nameRect;
+};
+
+// ----------------------- pantalla 2: TEXTURAS (FRISAO TEXTURE, estilo Portal) -----------------------
 class TexturePage : public juce::Component
 {
 public:
@@ -234,57 +293,31 @@ private:
     using SA = juce::AudioProcessorValueTreeState::SliderAttachment;
     using BA = juce::AudioProcessorValueTreeState::ButtonAttachment;
 
-    struct Knob
-    {
-        juce::Slider s;
-        juce::Label l;
-        std::unique_ptr<SA> att;
-    };
-
-    void initKnob (Knob&, const juce::String& id, const juce::String& label, bool isSmall,
-                   std::function<juce::String (double)> fmt, bool pct);
-    void initToggle (juce::ToggleButton&, std::unique_ptr<BA>&, const juce::String& id);
-    void selectFxTab (int t);
     void selectCurve (int i);
     void updateDim();
-    static void placeKnob (Knob&, int x, int y, int w, int h);
 
-    NeonLookAndFeel laf { Theme::texture };
+    NeonLookAndFeel laf { Theme::sidechain };
     OdStartProcessor& proc;
-    PillButton backBtn { "SIDECHAIN", Theme::accent, -1, false, Theme::texture };
+    PillButton backBtn { "SIDECHAIN", Theme::accent, -1, false, Theme::sidechain };
+    PowerButton onBtn;
+
+    PortalOrb orbGran, orbSpace, orbShine, orbDirt;
+    TexPresetBar presetBar;
+    juce::ToggleButton reverseBtn { "REVERSE" };
+    PillGroup tuningPills;
+    juce::Slider dryWet;
     WaveStrip wave;
-    juce::ToggleButton onBtn { "ON" };
+    juce::Slider granKnob;
+    juce::Label granLabel;
+    std::unique_ptr<SA> aGranKnob;
 
-    // barra superior
-    Knob kInt, kFeedback, kVolume, kMix;
-
-    // CAPTURE
-    juce::ToggleButton granOn { "ON" };
-    Knob kOffset;
-    PillGroup quantPills;
-
-    // RELEASE
-    juce::ToggleButton freezeBtn { "FREEZE" };
-    Knob kDens, kSize, kPitch, kWidth, kRandom;
-    PillGroup dirPills, shapePills;
-
-    // FX (pestanas SAT / CRUSH / SPACE / GLITCH / FILTER)
-    TabStrip fxTabs;
-    int fxTab = 0;
-    juce::ToggleButton satOn { "ON" }, crushOn { "ON" }, revOn { "REV" }, revFreeze { "FRZ" }, dlyOn { "DLY" },
-                       glitchOn { "ON" }, fltOn { "ON" };
-    Knob kDrive, kTone, kBits, kRate, kRevSize, kRevDamp, kRevMix, kDlyMix, kGlProb, kGlReps, kGlRev, kCut, kRes;
-    PillGroup satType, dlyTime, glRate, fltType;
-    std::vector<juce::Component*> tabComps[5];
-    std::vector<juce::Component*> allControls;
-
-    // funciones (curvas de textura)
-    TabStrip curveTabs, chips;
-    juce::ToggleButton followBtn { "SEGUIR" };
+    TabStrip curveTabs;
     CurveView curveView;
     int curveSel = 0;
+    std::vector<juce::Component*> allControls;
 
-    std::unique_ptr<BA> aOn, aGran, aFreeze, aSat, aCrush, aRev, aRevFreeze, aDly, aGlitch, aFlt, aFollow;
+    std::unique_ptr<SA> aDryWet;
+    std::unique_ptr<BA> aOn, aReverse;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (TexturePage)
 };

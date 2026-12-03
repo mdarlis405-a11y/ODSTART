@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(ODSTART VERSION 0.1.0)
+project(ODSTART VERSION 0.2.0)
 
 include(FetchContent)
 FetchContent_Declare(JUCE
@@ -10,9 +10,9 @@ FetchContent_MakeAvailable(JUCE)
 juce_add_plugin(ODSTART
     COMPANY_NAME "MiEstudio"
     PLUGIN_MANUFACTURER_CODE Mest
-    PLUGIN_CODE Odst
+    PLUGIN_CODE Fris
     FORMATS VST3 AU Standalone
-    PRODUCT_NAME "ODSTART"
+    PRODUCT_NAME "FRISAO"
     IS_SYNTH FALSE
     NEEDS_MIDI_INPUT FALSE
     IS_MIDI_EFFECT FALSE)

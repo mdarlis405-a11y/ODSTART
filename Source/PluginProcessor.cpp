@@ -26,6 +26,8 @@ OdStartProcessor::OdStartProcessor()
     pGlitch = P ("glitch"); pGlRate = P ("glrate"); pGlProb = P ("glprob"); pGlRep = P ("glrep"); pGlRev = P ("glrev");
     pFlt = P ("flt"); pFltType = P ("flttype"); pFltCut = P ("fltcut"); pFltRes = P ("fltres");
     pTexVol = P ("texvol");
+    pScon = P ("scon"); pGranAmt = P ("granamt"); pDeep = P ("deepfx"); pReverse = P ("reverse"); pTuning = P ("tuning");
+    pShimmer = P ("shimmer"); pGrFb = P ("grfb");
 
     for (auto& t : curveTable) t.store (1.0f);
     for (int w = 0; w < numTexCurves; ++w)
@@ -54,6 +56,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout OdStartProcessor::createLayo
         l.add (std::make_unique<AudioParameterChoice> (ParameterID { id, 1 }, name, choices, def));
     };
 
+    B ("scon", "Sidechain On", true);
     l.add (std::make_unique<AudioParameterChoice> (ParameterID { "mode", 2 }, "Trigger",
             StringArray { "SYNC", "AUDIO" }, 0));
     C ("length", "Length", StringArray { "1/8", "1/4", "1/2", "1/1" }, 1);
@@ -73,39 +76,50 @@ juce::AudioProcessorValueTreeState::ParameterLayout OdStartProcessor::createLayo
     F ("texamt", "Intensity", 0.0f, 1.0f, 0.001f, 0.5f);
     F ("texmix", "Texture Mix", 0.0f, 1.0f, 0.001f, 1.0f);
     F ("texvol", "Texture Volume", 0.0f, 1.0f, 0.001f, 0.5f);
+    F ("granamt", "Granulation", 0.0f, 1.0f, 0.001f, 0.6f);
+    F ("deepfx", "Deep FX", 0.0f, 1.0f, 0.001f, 0.55f);
+    B ("reverse", "Reverse", false);
+    C ("tuning", "Tuning", StringArray { "OCT", "5TH", "MAJ", "MIN" }, 1);
+    F ("shimmer", "Shimmer", 0.0f, 1.0f, 0.001f, 0.35f);
+    F ("grfb", "Grain Feedback", 0.0f, 1.0f, 0.001f, 0.2f);
+    {
+        StringArray names;
+        for (int i = 0; i < numTexPresets(); ++i) names.add (texPresetName (i));
+        C ("texpreset", "Texture Preset", names, 0);
+    }
 
     // ---- granular (CAPTURE / RELEASE)
     B ("gran", "Granular", true);
     B ("grfreeze", "Freeze", false);
     C ("grquant", "Quantize", StringArray { "OFF", "TRANS", "GRID" }, 0);
-    F ("groffset", "Offset", 0.0f, 1.0f, 0.001f, 0.3f);
-    F ("grdens", "Density", 0.0f, 1.0f, 0.001f, 0.5f);
-    F ("grsize", "Size", 0.0f, 1.0f, 0.001f, 0.45f);
+    F ("groffset", "Offset", 0.0f, 1.0f, 0.001f, 0.35f);
+    F ("grdens", "Density", 0.0f, 1.0f, 0.001f, 0.55f);
+    F ("grsize", "Size", 0.0f, 1.0f, 0.001f, 0.5f);
     F ("grpitch", "Pitch", -24.0f, 24.0f, 1.0f, 0.0f);
     F ("grspread", "Random", 0.0f, 1.0f, 0.001f, 0.3f);
-    F ("grwidth", "Width", 0.0f, 1.0f, 0.001f, 0.7f);
+    F ("grwidth", "Width", 0.0f, 1.0f, 0.001f, 0.9f);
     C ("grdir", "Direction", StringArray { "FWD", "REV", "RND" }, 0);
     C ("grshape", "Grain Shape", StringArray { "HANN", "TRI", "PERC" }, 0);
 
     // ---- saturacion / crush
     B ("sat", "Saturation", true);
     C ("sattype", "Sat Type", StringArray { "SOFT", "HARD", "FOLD" }, 0);
-    F ("satdrive", "Sat Drive", 0.0f, 1.0f, 0.001f, 0.5f);
-    F ("sattone", "Sat Tone", 0.0f, 1.0f, 0.001f, 1.0f);
+    F ("satdrive", "Sat Drive", 0.0f, 1.0f, 0.001f, 0.25f);
+    F ("sattone", "Sat Tone", 0.0f, 1.0f, 0.001f, 0.8f);
     B ("crush", "Crush", false);
     F ("crushbits", "Crush Bits", 0.0f, 1.0f, 0.001f, 0.5f);
     F ("crushrate", "Crush Rate", 0.0f, 1.0f, 0.001f, 0.3f);
 
     // ---- espacio
-    B ("rev", "Reverb", false);
-    F ("revsize", "Reverb Size", 0.0f, 1.0f, 0.001f, 0.7f);
-    F ("revdamp", "Reverb Damp", 0.0f, 1.0f, 0.001f, 0.5f);
-    F ("revmix", "Reverb Mix", 0.0f, 1.0f, 0.001f, 0.4f);
+    B ("rev", "Reverb", true);
+    F ("revsize", "Reverb Size", 0.0f, 1.0f, 0.001f, 0.75f);
+    F ("revdamp", "Reverb Damp", 0.0f, 1.0f, 0.001f, 0.45f);
+    F ("revmix", "Reverb Mix", 0.0f, 1.0f, 0.001f, 0.7f);
     B ("revfreeze", "Reverb Freeze", false);
-    B ("dly", "Delay", false);
+    B ("dly", "Delay", true);
     C ("dlytime", "Delay Time", StringArray { "1/16", "1/8", "1/8.", "1/4" }, 1);
-    F ("dlyfb", "Feedback", 0.0f, 1.0f, 0.001f, 0.4f);
-    F ("dlymix", "Delay Mix", 0.0f, 1.0f, 0.001f, 0.4f);
+    F ("dlyfb", "Feedback", 0.0f, 1.0f, 0.001f, 0.35f);
+    F ("dlymix", "Delay Mix", 0.0f, 1.0f, 0.001f, 0.25f);
 
     // ---- glitch
     B ("glitch", "Glitch", false);
@@ -115,10 +129,10 @@ juce::AudioProcessorValueTreeState::ParameterLayout OdStartProcessor::createLayo
     F ("glrev", "Glitch Reverse", 0.0f, 1.0f, 0.001f, 0.3f);
 
     // ---- filtro
-    B ("flt", "Filter", false);
+    B ("flt", "Filter", true);
     C ("flttype", "Filter Type", StringArray { "LP", "BP", "HP" }, 0);
-    F ("fltcut", "Filter Cutoff", 0.0f, 1.0f, 0.001f, 0.6f);
-    F ("fltres", "Filter Resonance", 0.0f, 1.0f, 0.001f, 0.3f);
+    F ("fltcut", "Filter Cutoff", 0.0f, 1.0f, 0.001f, 1.0f);
+    F ("fltres", "Filter Resonance", 0.0f, 1.0f, 0.001f, 0.2f);
     return l;
 }
 
@@ -340,41 +354,159 @@ void OdStartProcessor::loadCurveFromState()
     }
 }
 
-// ---------------------------------------------------------------- presets (SAVE / GUARDADOS)
-juce::File OdStartProcessor::presetsDir()
+// ---------------------------------------------------------------- sonidos de textura
+namespace
 {
+    struct TexPreset
+    {
+        const char* name;
+        float granamt, deepfx, dens, size, offset, pitch, spread, width, fb;
+        int tuning;
+        float drive, tone, revSize, revDamp, revMix, shimmer;
+        int dly, dlyTime;
+        float dlyFb, dlyMix;
+        int flt, fltType;
+        float fltCut, fltRes;
+        int quant, reverse;
+        int satType, glitch;
+    };
+
+    const TexPreset texPresets[] = {
+        { "Ay Muchacha",  .60f, .55f, .55f, .50f, .35f,   0, .30f, .90f, .20f, 1, .25f, .80f, .75f, .45f, .70f, .35f, 1, 1, .35f, .25f, 0, 0, .85f, .20f, 0, 0, 0, 0 },
+        { "Volao",        .80f, .50f, .90f, .20f, .25f,  12, .50f, 1.0f, .40f, 1, .45f, .90f, .60f, .30f, .50f, .35f, 1, 2, .40f, .25f, 1, 2, .25f, .20f, 0, 0, 0, 0 },
+        { "Frisao",       .60f, .70f, .60f, .50f, .40f,   0, .35f, 1.0f, .30f, 3, .20f, .80f, .80f, .35f, .80f, .55f, 1, 1, .35f, .25f, 0, 0, .85f, .20f, 0, 0, 0, 0 },
+        { "Concho",       .70f, .55f, .60f, .15f, .30f,   0, .25f, .90f, .25f, 1, .40f, .90f, .50f, .30f, .50f, .20f, 1, 0, .45f, .35f, 0, 0, .85f, .20f, 2, 0, 0, 0 },
+        { "Cielo",        .50f, .80f, .50f, .85f, .55f,   0, .30f, 1.0f, .40f, 1, .15f, .70f, .90f, .40f, .90f, .50f, 0, 1, .35f, .25f, 0, 0, .85f, .20f, 0, 0, 0, 0 },
+        { "En la cola",   .55f, .80f, .35f, .75f, .80f, -12, .50f, 1.0f, .30f, 1, .20f, .60f, .85f, .50f, .85f, .40f, 1, 3, .60f, .35f, 0, 0, .85f, .20f, 0, 0, 0, 0 },
+        { "Mangu",        .75f, .60f, .70f, .45f, .50f,   0, .30f, 1.0f, .35f, 0, .30f, .80f, .70f, .40f, .60f, .30f, 1, 1, .55f, .40f, 1, 1, .60f, .40f, 0, 1, 0, 0 },
+        { "Hielo",        .65f, .60f, .80f, .30f, .30f,  12, .40f, 1.0f, .25f, 2, .20f, 1.0f, .70f, .25f, .70f, .60f, 1, 0, .40f, .30f, 1, 2, .30f, .20f, 0, 0, 0, 0 },
+        { "Aire de qué",  .60f, .50f, .60f, .40f, .30f,   0, .40f, 1.0f, .30f, 1, .75f, .60f, .60f, .40f, .50f, .30f, 1, 1, .40f, .25f, 1, 0, .70f, .35f, 0, 0, 2, 0 },
+        { "Maniatic",     .85f, .60f, .85f, .25f, .30f,   0, .60f, 1.0f, .40f, 0, .60f, .80f, .60f, .30f, .50f, .25f, 1, 0, .50f, .30f, 1, 2, .35f, .30f, 0, 0, 1, 1 },
+        { "Dembow Fuego", .75f, .45f, .80f, .15f, .25f,   0, .20f, .90f, .20f, 0, .45f, .85f, .45f, .40f, .40f, .10f, 1, 2, .40f, .30f, 0, 0, 1.0f, .20f, 2, 0, 1, 0 },
+        { "Perreo Lento", .65f, .60f, .50f, .45f, .40f, -12, .30f, 1.0f, .25f, 3, .40f, .60f, .70f, .50f, .70f, .20f, 1, 3, .50f, .30f, 1, 0, .60f, .25f, 0, 0, 0, 0 },
+        { "Tiguere",      .80f, .50f, .85f, .20f, .20f,   0, .55f, 1.0f, .30f, 1, .60f, .90f, .50f, .30f, .45f, .15f, 1, 1, .40f, .30f, 0, 0, 1.0f, .20f, 0, 0, 1, 1 },
+        { "Malecon",      .55f, .75f, .45f, .70f, .50f,  12, .30f, 1.0f, .30f, 2, .15f, .90f, .90f, .35f, .85f, .60f, 1, 1, .35f, .25f, 0, 0, 1.0f, .20f, 0, 0, 0, 0 },
+        { "Colmado",      .60f, .50f, .60f, .35f, .30f,   0, .30f, .80f, .20f, 2, .30f, .70f, .50f, .50f, .50f, .20f, 1, 1, .30f, .25f, 1, 0, .70f, .20f, 2, 0, 0, 0 },
+        { "Guagua",       .70f, .55f, .90f, .18f, .20f,  12, .45f, 1.0f, .30f, 1, .50f, .90f, .55f, .30f, .50f, .25f, 1, 0, .45f, .30f, 0, 0, 1.0f, .20f, 2, 0, 0, 0 },
+        { "Jevi",         .70f, .60f, .50f, .50f, .35f, -12, .30f, 1.0f, .35f, 0, .70f, .50f, .70f, .50f, .70f, .00f, 1, 3, .45f, .25f, 1, 0, .50f, .30f, 0, 0, 1, 0 },
+        { "Vaina Loca",   .90f, .60f, .85f, .25f, .30f,   0, .70f, 1.0f, .45f, 0, .65f, .80f, .60f, .30f, .50f, .30f, 1, 0, .55f, .35f, 1, 2, .45f, .40f, 0, 1, 2, 1 },
+        { "Bellaqueo",    .60f, .70f, .50f, .50f, .45f,   0, .30f, 1.0f, .30f, 3, .30f, .70f, .80f, .40f, .80f, .45f, 1, 2, .40f, .30f, 1, 0, .70f, .20f, 0, 0, 0, 0 },
+        { "Madruga",      .50f, .80f, .40f, .80f, .60f, -12, .30f, 1.0f, .40f, 3, .20f, .50f, .95f, .60f, .90f, .30f, 1, 3, .50f, .30f, 1, 0, .50f, .20f, 0, 0, 0, 0 },
+        { "Trap Casa",    .75f, .50f, .90f, .12f, .20f, -12, .30f, 1.0f, .25f, 0, .50f, .80f, .45f, .40f, .40f, .05f, 1, 0, .40f, .30f, 0, 0, 1.0f, .20f, 2, 0, 1, 1 },
+        { "Drill Calle",  .80f, .45f, .80f, .20f, .25f, -12, .40f, 1.0f, .30f, 0, .55f, .70f, .40f, .50f, .35f, .00f, 1, 0, .35f, .25f, 1, 0, .60f, .25f, 2, 1, 1, 1 },
+        { "Neon Miami",   .60f, .70f, .60f, .40f, .30f,  12, .30f, 1.0f, .30f, 2, .20f, 1.0f, .75f, .20f, .70f, .65f, 1, 1, .40f, .30f, 1, 2, .30f, .20f, 0, 0, 0, 0 },
+        { "Lluvia Slow",  .45f, .80f, .40f, .85f, .60f,   0, .35f, 1.0f, .45f, 3, .15f, .50f, .95f, .55f, .90f, .50f, 0, 1, .30f, .20f, 1, 0, .55f, .20f, 0, 0, 0, 0 },
+    };
+}
+
+int OdStartProcessor::numTexPresets() { return (int) (sizeof (texPresets) / sizeof (texPresets[0])); }
+juce::String OdStartProcessor::texPresetName (int i) { return juce::String::fromUTF8 (texPresets[juce::jlimit (0, numTexPresets() - 1, i)].name); }
+
+void OdStartProcessor::applyTexPreset (int idx)
+{
+    const auto& t = texPresets[juce::jlimit (0, numTexPresets() - 1, idx)];
+    auto set = [this] (const char* id, float v)
+    {
+        if (auto* p = apvts.getParameter (id))
+            p->setValueNotifyingHost (p->convertTo0to1 (v));
+    };
+    set ("texpreset", (float) idx);
+    set ("granamt", t.granamt); set ("deepfx", t.deepfx);
+    set ("gran", 1); set ("grfreeze", 0); set ("grdir", 0); set ("grshape", 0); set ("glitch", (float) t.glitch); set ("crush", 0);
+    set ("grdens", t.dens); set ("grsize", t.size); set ("groffset", t.offset); set ("grpitch", t.pitch);
+    set ("grspread", t.spread); set ("grwidth", t.width); set ("grfb", t.fb); set ("tuning", (float) t.tuning);
+    set ("grquant", (float) t.quant); set ("reverse", (float) t.reverse);
+    set ("sat", 1); set ("sattype", (float) t.satType); set ("satdrive", t.drive); set ("sattone", t.tone);
+    set ("rev", 1); set ("revsize", t.revSize); set ("revdamp", t.revDamp); set ("revmix", t.revMix); set ("shimmer", t.shimmer);
+    set ("dly", (float) t.dly); set ("dlytime", (float) t.dlyTime); set ("dlyfb", t.dlyFb); set ("dlymix", t.dlyMix);
+    set ("flt", 1); set ("flttype", (float) t.fltType); set ("fltcut", t.flt ? t.fltCut : 1.0f); set ("fltres", t.fltRes);
+}
+
+// ---------------------------------------------------------------- presets (SAVE / GUARDADOS)
+juce::File OdStartProcessor::presetsDir (int kind)
+{
+    {
+        const auto base = juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory);
+        const auto oldDir = base.getChildFile ("ODSTART"), newDir = base.getChildFile ("FRISAO");
+        if (oldDir.isDirectory() && ! newDir.exists())
+            oldDir.copyDirectoryTo (newDir);      // conserva lo guardado con el nombre anterior
+    }
     auto d = juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory)
-                 .getChildFile ("ODSTART").getChildFile ("Presets");
+                 .getChildFile ("FRISAO").getChildFile (kind == 0 ? "Presets" : "Textures");
     d.createDirectory();
     return d;
 }
 
-void OdStartProcessor::savePreset (const juce::String& name)
+bool OdStartProcessor::isSideId (const juce::String& id)
+{
+    return id == "scon" || id == "mode" || id == "length" || id == "shape" || id == "mix" || id == "depth"
+        || id == "band" || id == "xover" || id == "listen";
+}
+
+void OdStartProcessor::savePreset (const juce::String& name, int kind)
 {
     const auto safe = juce::File::createLegalFileName (name.trim());
     if (safe.isEmpty()) return;
-    if (auto xml = apvts.copyState().createXml())
-        xml->writeTo (presetsDir().getChildFile (safe + ".odpreset"));
+
+    const auto st = apvts.copyState();
+    juce::ValueTree out (st.getType());
+    for (auto c : st)
+        if (c.hasType ("PARAM") && isSideId (c["id"].toString()) == (kind == 0))
+            out.appendChild (c.createCopy(), nullptr);
+
+    if (kind == 0)
+    {
+        out.setProperty ("curveNodes", st.getProperty ("curveNodes"), nullptr);
+        out.setProperty ("curveCustom", st.getProperty ("curveCustom"), nullptr);
+    }
+    else
+        for (int w = 0; w < numTexCurves; ++w)
+            out.setProperty ("texNodes" + juce::String (w), st.getProperty ("texNodes" + juce::String (w)), nullptr);
+
+    if (auto xml = out.createXml())
+        xml->writeTo (presetsDir (kind).getChildFile (safe + (kind == 0 ? ".odpreset" : ".odtex")));
 }
 
-juce::Array<juce::File> OdStartProcessor::getPresetFiles() const
+juce::Array<juce::File> OdStartProcessor::getPresetFiles (int kind) const
 {
-    auto files = presetsDir().findChildFiles (juce::File::findFiles, false, "*.odpreset");
+    auto files = presetsDir (kind).findChildFiles (juce::File::findFiles, false, kind == 0 ? "*.odpreset" : "*.odtex");
     std::sort (files.begin(), files.end(),
                [] (const juce::File& a, const juce::File& b) { return a.getFileName() < b.getFileName(); });
     return files;
 }
 
-bool OdStartProcessor::loadPresetFile (const juce::File& f)
+bool OdStartProcessor::loadPresetFile (const juce::File& f, int kind)
 {
-    if (auto xml = juce::parseXML (f))
-        if (xml->hasTagName (apvts.state.getType()))
+    auto xml = juce::parseXML (f);
+    if (xml == nullptr || ! xml->hasTagName (apvts.state.getType()))
+        return false;
+
+    const auto vt = juce::ValueTree::fromXml (*xml);
+    for (auto c : vt)
+    {
+        if (! c.hasType ("PARAM")) continue;
+        const auto id = c["id"].toString();
+        if (isSideId (id) != (kind == 0)) continue;     // cada preset solo toca lo suyo
+        if (auto* p = apvts.getParameter (id))
+            p->setValueNotifyingHost (p->convertTo0to1 ((float) c["value"]));
+    }
+
+    if (kind == 0)
+    {
+        const auto n = nodesFromString (vt.getProperty ("curveNodes").toString());
+        if (n.size() >= 2) setCurveNodes (n, (bool) vt.getProperty ("curveCustom", false));
+        else applyPreset ((int) pShape->load());
+    }
+    else
+    {
+        for (int w = 0; w < numTexCurves; ++w)
         {
-            apvts.replaceState (juce::ValueTree::fromXml (*xml));
-            loadCurveFromState();
-            return true;
+            auto t = nodesFromString (vt.getProperty ("texNodes" + juce::String (w)).toString());
+            if (t.size() < 2) t = texPresetNodes (0, texCurveDefault (w));
+            setTexNodes (w, t);
         }
-    return false;
+    }
+    return true;
 }
 
 // ---------------------------------------------------------------- audio
@@ -408,8 +540,7 @@ void OdStartProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     xover.reset();
 
     engine.prepare (sampleRate);
-    reverb.prepare (spec);
-    reverb.reset();
+    space.prepare (sampleRate);
     texBuf.setSize (2, maxBlock);
     texBuf.clear();
 
@@ -418,6 +549,7 @@ void OdStartProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     envFast = envSlow = 0.0f;
     cooldown = 0;
     gStage1 = gStage2 = 1.0f;
+    sconS = pScon->load() > 0.5f ? 1.0f : 0.0f;
     mixS = pMix->load();
     depthS = pDepth->load();
     bandS = pBand->load() > 0.5f ? 1.0f : 0.0f;
@@ -426,6 +558,7 @@ void OdStartProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     texAmtS = pTexAmt->load();
     texMixS = pTexMix->load();
     texVolS = pTexVol->load() * 2.0f;
+    revLvlS = sendS = 0.0f;
     wasTexOn = false;
     for (auto& w : waveMin) w.store (0.0f);
     for (auto& w : waveMax) w.store (0.0f);
@@ -475,11 +608,14 @@ void OdStartProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
 
     // ---------------- texturas: parametros del bloque
     const bool texOn = pTexture->load() > 0.5f;
-    if (texOn && ! wasTexOn) { engine.reset(); reverb.reset(); }
+    if (texOn && ! wasTexOn) { engine.reset(); space.reset(); }
     wasTexOn = texOn;
     const bool texActive = (texOn || texGain > 0.0005f) && numSamples <= texBuf.getNumSamples();
-    const bool texFollow = pTexFollow->load() > 0.5f;
+    const bool texFollow = true;   // la textura siempre acompana al sidechain cuando este activo
+    const bool sconT = pScon->load() > 0.5f;
     const bool revOn = pRev->load() > 0.5f;
+    const float deepT = pDeep->load(), granT = pGranAmt->load();
+    float revLvlT = 0.0f, sendT = 0.0f;
 
     if (texActive)
     {
@@ -489,13 +625,16 @@ void OdStartProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
         TextureEngine::Params tp;
         tp.gran      = pGran->load() > 0.5f;
         tp.freeze    = pGrFreeze->load() > 0.5f;
-        tp.density   = 2.0f * std::pow (30.0f, pGrDens->load());
+        tp.density   = 2.0f * std::pow (30.0f, pGrDens->load()) * (0.55f + 0.9f * granT);
+        tp.granLevel = std::pow (granT, 0.8f) * 1.15f;
+        tp.grFb      = pGrFb->load() * 0.7f * granT;
+        tp.tuning    = (int) pTuning->load();
         tp.sizeSec   = 0.015f * std::pow (33.3f, pGrSize->load());
         tp.pitchSt   = pGrPitch->load();
         tp.offsetSec = 0.02f * std::pow (75.0f, pGrOffset->load());
-        tp.spread    = pGrSpread->load();
+        tp.spread    = juce::jmin (1.0f, pGrSpread->load() * (0.5f + granT));
         tp.width     = pGrWidth->load();
-        tp.dir       = (int) pGrDir->load();
+        tp.dir       = pReverse->load() > 0.5f ? 1 : (int) pGrDir->load();
         tp.shape     = (int) pGrShape->load();
         tp.quant     = (int) pGrQuant->load();
         tp.gridSamples = samplesPerBeat * 0.25;
@@ -517,7 +656,7 @@ void OdStartProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
         tp.dly        = pDly->load() > 0.5f;
         tp.dlySamples = (float) juce::jmin (samplesPerBeat * (double) dlyBeats[juce::jlimit (0, 3, (int) pDlyTime->load())], 250000.0);
         tp.dlyFb      = pDlyFb->load() * 0.9f;
-        tp.dlyMix     = pDlyMix->load();
+        tp.dlyMix     = pDlyMix->load() * 1.2f;
 
         const double sliceB = (double) sliceBeats[juce::jlimit (0, 3, (int) pGlRate->load())];
         tp.glitch       = pGlitch->load() > 0.5f;
@@ -526,6 +665,12 @@ void OdStartProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
         tp.glRev        = pGlRev->load();
         tp.glReps       = juce::roundToInt (pGlRep->load() * 5.0f);
         engine.setParams (tp);
+
+        SpaceFx::Params sp;
+        sp.size = pRevSize->load(); sp.damp = pRevDamp->load(); sp.shimmer = pShimmer->load() * deepT;
+        space.setParams (sp);
+        revLvlT = revOn ? pRevMix->load() * std::pow (deepT, 0.8f) * 1.4f : 0.0f;
+        sendT   = std::pow (deepT, 0.8f) * 0.4f;
 
         if (havePpq && playing)
             engine.syncGlitchPhase (std::fmod (ppq, sliceB) / sliceB);
@@ -592,13 +737,14 @@ void OdStartProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
         const float cv = c0 + (c1 - c0) * fr;
 
         // parametros suavizados: nada salta de golpe
+        sconS   += ((sconT ? 1.0f : 0.0f) - sconS) * aParam;
         mixS    += (mixT - mixS) * aParam;
         depthS  += (depthT - depthS) * aParam;
         bandS   += ((band ? 1.0f : 0.0f) - bandS) * aParam;
         listenS += ((listenT ? 1.0f : 0.0f) - listenS) * aParam;
 
         // ganancia: dos etapas en cascada (sin clics ni saltos)
-        const float gTarget = 1.0f - depthS * (1.0f - cv);
+        const float gTarget = 1.0f - depthS * sconS * (1.0f - cv);
         gStage1 += (gTarget - gStage1) * (gTarget < gStage1 ? aDown1 : aUp1);
         gStage2 += (gStage1 - gStage2) * aStage2;
         const float g = gStage2;
@@ -626,7 +772,10 @@ void OdStartProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
                 body = full + (bnd - full) * bandS;
                 body = body * (1.0f - listenS) + (loA[c] * g) * listenS;
             }
-            main.setSample (c, i, dry + (body - dry) * mixS);
+            float o = dry + (body - dry) * mixS;
+            if (texActive && ! texFollow)      // sin seguir la textura reemplaza parte del seco (dry/wet real)
+                o *= 1.0f - 0.8f * texGain * texMixS;
+            main.setSample (c, i, o);
         }
 
         if (texActive && listenS < 0.5f)
@@ -635,16 +784,26 @@ void OdStartProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
             const float t1 = [&] { const auto& T = texTable[1]; return T[(size_t) i0].load (std::memory_order_relaxed) * (1.0f - fr) + T[(size_t) i0 + 1].load (std::memory_order_relaxed) * fr; }();
             const float t2 = [&] { const auto& T = texTable[2]; return T[(size_t) i0].load (std::memory_order_relaxed) * (1.0f - fr) + T[(size_t) i0 + 1].load (std::memory_order_relaxed) * fr; }();
 
-            const float wgt = (texFollow ? (1.0f - g) : 1.0f) * t0;
+            const float wgt = (texFollow ? 1.0f - g * sconS : 1.0f) * t0;
             const float srcL = needXo ? (bandS > 0.5f ? loA[0] : dryA[0]) : dryA[0];
             const float srcR = needXo ? (bandS > 0.5f ? loA[1] : dryA[1]) : dryA[1];
             float tl = 0.0f, tr = 0.0f;
             engine.process (srcL, srcR, wgt, (t2 - 0.5f) * 24.0f, (t1 - 0.5f) * 6.0f, tl, tr);
+
+            // espacio profundo: la capa granular y un poco de la señal seca entran a la reverb/shimmer
+            revLvlS += (revLvlT - revLvlS) * aParam;
+            sendS   += (sendT - sendS) * aParam;
+            float wl = 0.0f, wr = 0.0f;
+            space.process (tl + srcL * wgt * sendS, tr + srcR * wgt * sendS, wl, wr);
+            tl += wl * revLvlS;
+            tr += wr * revLvlS;
+            uiTexS = juce::jmax (uiTexS * 0.9995f, std::abs (tl), std::abs (tr));
             texBuf.setSample (0, i, tl);
             texBuf.setSample (1, i, tr);
         }
 
         const float m = mono / (float) juce::jmax (1, numCh);
+        uiInS = juce::jmax (uiInS * 0.9995f, std::abs (m));
         keyBuf[(size_t) ki] = m;
         ki = (ki + 1) & (keyBufSize - 1);
 
@@ -656,23 +815,6 @@ void OdStartProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
     // ---------------- reverb + mezcla de la textura
     if (texActive)
     {
-        if (revOn)
-        {
-            juce::dsp::Reverb::Parameters rp;
-            rp.roomSize   = pRevSize->load();
-            rp.damping    = pRevDamp->load();
-            rp.wetLevel   = pRevMix->load();
-            rp.dryLevel   = 1.0f - pRevMix->load();
-            rp.width      = 1.0f;
-            rp.freezeMode = pRevFreeze->load() > 0.5f ? 1.0f : 0.0f;
-            reverb.setParameters (rp);
-
-            juce::dsp::AudioBlock<float> blk (texBuf);
-            auto sub = blk.getSubBlock (0, (size_t) numSamples);
-            juce::dsp::ProcessContextReplacing<float> ctx (sub);
-            reverb.process (ctx);
-        }
-
         const float amtT = pTexAmt->load(), tmixT = pTexMix->load(), volT = pTexVol->load() * 2.0f;
         const float* tL = texBuf.getReadPointer (0);
         const float* tR = texBuf.getReadPointer (1);
@@ -682,13 +824,15 @@ void OdStartProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
             texAmtS  += (amtT - texAmtS) * aParam;
             texMixS  += (tmixT - texMixS) * aParam;
             texVolS  += (volT - texVolS) * aParam;
-            const float amt = texGain * texAmtS * 1.6f * texMixS * texVolS * mixS;
+            const float amt = texGain * texAmtS * 0.9f * texMixS * texVolS;
             for (int c = 0; c < numCh; ++c)
                 main.setSample (c, i, safeOut (main.getSample (c, i) + (c == 0 ? tL[i] : tR[i]) * amt));
         }
     }
 
     keyPos.store (ki);
+    uiTexLevel.store (uiTexS);
+    uiInLevel.store (uiInS);
     for (int k = 0; k < waveBinsCount; ++k)
         if (localMax[k] > -1.5f)
         {

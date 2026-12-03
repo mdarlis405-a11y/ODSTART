@@ -4,6 +4,7 @@
 #include <array>
 #include <vector>
 #include "TextureEngine.h"
+#include "SpaceFx.h"
 
 class OdStartProcessor : public juce::AudioProcessor
 {
@@ -25,7 +26,7 @@ public:
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override { return true; }
 
-    const juce::String getName() const override { return "ODSTART"; }
+    const juce::String getName() const override { return "FRISAO"; }
     bool acceptsMidi() const override { return false; }
     bool producesMidi() const override { return false; }
     double getTailLengthSeconds() const override { return 0.0; }
@@ -56,11 +57,19 @@ public:
     void setTexNodes (int which, const Nodes&);
     Nodes getTexNodes (int which) const;
 
+    // ---- sonidos de textura (estilo Portal)
+    static int numTexPresets();
+    static juce::String texPresetName (int i);
+    void applyTexPreset (int i);
+    std::atomic<float> uiTexLevel { 0.0f }, uiInLevel { 0.0f };
+
     // ---- presets del usuario (SAVE / GUARDADOS) ----
-    static juce::File presetsDir();
-    void savePreset (const juce::String& name);
-    juce::Array<juce::File> getPresetFiles() const;
-    bool loadPresetFile (const juce::File&);
+    // kind 0 = sidechain (curva + parametros del sidechain), 1 = texturas (parametros y curvas de textura)
+    static juce::File presetsDir (int kind);
+    static bool isSideId (const juce::String& id);
+    void savePreset (const juce::String& name, int kind);
+    juce::Array<juce::File> getPresetFiles (int kind) const;
+    bool loadPresetFile (const juce::File&, int kind);
 
     juce::AudioProcessorValueTreeState apvts;
 
@@ -82,7 +91,8 @@ private:
         pGran, pGrFreeze, pGrDens, pGrSize, pGrPitch, pGrOffset, pGrSpread, pGrWidth, pGrDir, pGrShape, pGrQuant,
         pSatType, pSatTone, pRev, pRevSize, pRevDamp, pRevMix, pRevFreeze,
         pDly, pDlyTime, pDlyFb, pDlyMix, pGlitch, pGlRate, pGlProb, pGlRep, pGlRev,
-        pFlt, pFltType, pFltCut, pFltRes, pTexVol;
+        pFlt, pFltType, pFltCut, pFltRes, pTexVol,
+        pScon, pGranAmt, pDeep, pReverse, pTuning, pShimmer, pGrFb;
 
     static Nodes sanitise (const Nodes&);
 
@@ -92,7 +102,7 @@ private:
 
     juce::dsp::LinkwitzRileyFilter<float> xover;
     TextureEngine engine;
-    juce::dsp::Reverb reverb;
+    SpaceFx space;
     juce::AudioBuffer<float> texBuf;
 
     double sr = 44100.0;
@@ -105,6 +115,7 @@ private:
     float gStage1 = 1.0f, gStage2 = 1.0f;
     float mixS = 1.0f, depthS = 1.0f, bandS = 0.0f, listenS = 0.0f;
     float texGain = 0.0f, texAmtS = 0.0f, texMixS = 0.0f, texVolS = 1.0f;
+    float sconS = 1.0f, revLvlS = 0.0f, sendS = 0.0f, uiTexS = 0.0f, uiInS = 0.0f;
     bool wasTexOn = false;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (OdStartProcessor)

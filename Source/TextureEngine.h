@@ -19,6 +19,9 @@ public:
         bool gran = true, freeze = false;
         float density = 10.0f, sizeSec = 0.1f, pitchSt = 0.0f, offsetSec = 0.2f, spread = 0.3f, width = 0.7f;
         int dir = 0, shape = 0, quant = 0;
+        float granLevel = 1.0f;   // nivel de la capa granular (macro GRANULATION)
+        float grFb = 0.0f;        // realimentacion de los granos (0..0.7)
+        int tuning = 1;           // 0 octavas, 1 quintas, 2 mayor, 3 menor
         double gridSamples = 11025.0;
         // saturacion
         bool sat = true;
@@ -63,6 +66,8 @@ public:
         gridCount = 0.0;
         envFast = envSlow = 0.0f;
         onsetCool = 0;
+        lastGL = lastGR = 0.0f;
+        granLevS = P.granLevel;
         glPhase = 0.0;
         glActive = false;
         glIdx = 0;
@@ -98,8 +103,10 @@ public:
         if (! P.freeze)
         {
             const size_t w = (size_t) (absWp & ringMask);
-            ring[0][w] = inL;
-            ring[1][w] = inR;
+            // la salida granular vuelve a la entrada: cascada de octavas/quintas (shimmer)
+            const float fb = P.grFb;
+            ring[0][w] = fb > 0.0f ? std::tanh (inL + fb * lastGL) : inL;
+            ring[1][w] = fb > 0.0f ? std::tanh (inR + fb * lastGR) : inR;
             ++absWp;
         }
 
@@ -156,16 +163,20 @@ public:
                 }
                 const int64_t i0 = (int64_t) std::floor (g.pos);
                 const float fr = (float) (g.pos - (double) i0);
-                const size_t a = (size_t) (i0 & ringMask), b = (size_t) ((i0 + 1) & ringMask);
-                const float sl = ring[0][a] + (ring[0][b] - ring[0][a]) * fr;
-                const float sr_ = ring[1][a] + (ring[1][b] - ring[1][a]) * fr;
+                const size_t im = (size_t) ((i0 - 1) & ringMask), a = (size_t) (i0 & ringMask),
+                             b = (size_t) ((i0 + 1) & ringMask), c2 = (size_t) ((i0 + 2) & ringMask);
+                const float sl = cubic (ring[0][im], ring[0][a], ring[0][b], ring[0][c2], fr);
+                const float sr_ = cubic (ring[1][im], ring[1][a], ring[1][b], ring[1][c2], fr);
                 gl += sl * w * g.gl;
                 gr += sr_ * w * g.gr;
                 g.pos += g.inc;
                 if (++g.age >= g.len) g.on = false;
             }
-            xl = gl * norm;
-            xr = gr * norm;
+            lastGL = gl * norm;
+            lastGR = gr * norm;
+            granLevS += (P.granLevel - granLevS) * 0.002f;
+            xl = lastGL * granLevS;
+            xr = lastGR * granLevS;
         }
 
         // ---- glitch / stutter
@@ -251,6 +262,14 @@ private:
         float gl = 1.0f, gr = 1.0f;
     };
 
+    static float cubic (float y0, float y1, float y2, float y3, float t)
+    {
+        const float c1 = 0.5f * (y2 - y0);
+        const float c2 = y0 - 2.5f * y1 + 2.0f * y2 - 0.5f * y3;
+        const float c3 = 0.5f * (y3 - y0) + 1.5f * (y1 - y2);
+        return ((c3 * t + c2) * t + c1) * t + y1;
+    }
+
     static float softLimit (float x)
     {
         if (! (std::abs (x) < 16.0f)) return 0.0f;
@@ -270,7 +289,15 @@ private:
         auto rnd = [this] { return (float) (2.0 * rng.nextDouble() - 1.0); };
 
         double len = juce::jmax (32.0, (double) P.sizeSec * sr * (1.0 + (double) P.spread * 0.5 * (double) rnd()));
-        const double semis = (double) (P.pitchSt + pitchMod + P.spread * 5.0f * rnd());
+        // el tono NUNCA es aleatorio libre: solo intervalos consonantes (octavas, quintas, terceras)
+        static const int pal[4][6] = { { 12, -12, 12, 24, -12, 12 },
+                                       { 7, 12, -12, 19, 7, -5 },
+                                       { 4, 7, 12, -12, 16, 19 },
+                                       { 3, 7, 12, -12, 15, 19 } };
+        float interval = 0.0f;
+        if (rng.nextFloat() < 0.12f + 0.7f * P.spread)
+            interval = (float) pal[juce::jlimit (0, 3, P.tuning)][rng.nextInt (6)];
+        const double semis = (double) (P.pitchSt + pitchMod + interval + 0.07f * rnd());   // +-7 cents: brillo, no desafine
         const double inc = juce::jlimit (0.25, 4.0, std::exp2 (semis / 12.0));
         const bool rev = (P.dir == 1) || (P.dir == 2 && rng.nextBool());
 
@@ -357,6 +384,7 @@ private:
 
     float envFast = 0.0f, envSlow = 0.0f, fastRel = 0.99f, slowCoef = 0.001f;
     int onsetCool = 0;
+    float lastGL = 0.0f, lastGR = 0.0f, granLevS = 1.0f;
 
     double glPhase = 0.0;
     bool glActive = false, glRev = false;
