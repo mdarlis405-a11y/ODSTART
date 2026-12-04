@@ -41,6 +41,8 @@ public:
         // la melodia pasa por la cadena de efectos (insert) / fragmentos / ruido
         float srcIn = 0.0f, fragLevel = 0.0f, fragSizeSec = 0.06f, crush = 0.0f;
         double fragGrid = 5512.0;
+        bool fxOnly = false;
+        float sweep = 0.0f, pan = 0.0f, widen = 0.0f;
         // eco
         float dlyMix = 0.0f, dlySamples = 10000.0f, dlyFb = 0.4f;
     };
@@ -59,6 +61,7 @@ public:
         genAtk   = 1.0f - std::exp (-1.0f / (0.012f * (float) sr));
         genRel   = 1.0f - std::exp (-1.0f / (0.30f * (float) sr));
         hpA      = 1.0f - std::exp (-6.2831853f * 170.0f / (float) sr);
+        haasA = juce::jlimit (16, 4000, (int) std::round (0.011 * sr)); haasB = juce::jlimit (16, 4000, (int) std::round (0.017 * sr));
         toneA    = 1.0f - std::exp (-6.2831853f * 900.0f / (float) sr);
         airA     = 1.0f - std::exp (-6.2831853f * 5500.0f / (float) sr);
         fbLpA    = 1.0f - std::exp (-6.2831853f * 4800.0f / (float) sr);
@@ -75,7 +78,7 @@ public:
         for (auto& c : chBuf) std::fill (c.begin(), c.end(), 0.0f);
         for (auto& g : grains) g.on = false;
         for (auto& g : frag) g.on = false;
-        fragCount = 0.0; crushCnt = 0; crL = crR = 0.0f; nLp[0] = nLp[1] = 0.0f; sSrc = sFrag = sCrush = 0.0f;
+        fragCount = 0.0; sSweep = sPan = sWiden = 0.0f; sweepPh = panPh = 0.0; haasL.fill (0.0f); haasR.fill (0.0f); hw = 0; crushCnt = 0; crL = crR = 0.0f; nLp[0] = nLp[1] = 0.0f; sSrc = sFrag = sCrush = 0.0f;
         absWp = 0; grainCountdown = 0.0; gridCount = 0.0;
         envFast = envSlow = 0.0f; onsetCool = 0; lastGL = lastGR = 0.0f;
         glPhase = 0.0; glActive = false; glIdx = 0; gatePhase = 0.0;
@@ -107,7 +110,7 @@ public:
     void syncGatePhase (double phase) { gatePhase = phase; }
     float duckGain() const { return 1.0f - 0.55f * juce::jmin (1.0f, duckEnv * 4.0f); }
 
-    void process (float inL, float inR, float wgt, float pitchMod, float fltOct, float& outL, float& outR)
+    void process (float inL, float inR, float wgt, float pitchMod, float fltOct, float& outL, float& outR, float shL, float shR)
     {
         // ---- grabar (con realimentacion de los granos)
         if (! P.freeze)
@@ -144,6 +147,9 @@ public:
         sSrc    += (P.srcIn - sSrc) * smK;
         sFrag   += (P.fragLevel - sFrag) * smK;
         sCrush  += (P.crush - sCrush) * smK;
+        sSweep  += (P.sweep - sSweep) * smK;
+        sPan    += (P.pan - sPan) * smK;
+        sWiden  += (P.widen - sWiden) * smK;
         sTone   += (juce::jlimit (-1.0f, 1.0f, P.tone + pitchMod * 0.8f) - sTone) * smK;
         const float lpT = juce::jlimit (60.0f, 0.45f * (float) sr, P.lpHz * std::exp2 (fltOct));
         const float hpT = juce::jlimit (20.0f, 0.45f * (float) sr, P.hpHz * std::exp2 (fltOct));
@@ -260,10 +266,10 @@ public:
         hpLp[1] += hpA * (xr - hpLp[1]); xr -= hpLp[1];
 
         // ---- la melodia entra en la cadena (insert): GRIT y SHINE actuan sobre ella desde el primer movimiento
-        if (sSrc > 0.001f)
+        if (! P.fxOnly && sSrc > 0.001f)     // la melodia (ya con tu curva de sidechain) pasa por los efectos
         {
-            xl += inL * wgt * sSrc * 0.6f;
-            xr += inR * wgt * sSrc * 0.6f;
+            xl += shL * sSrc * 0.6f;
+            xr += shR * sSrc * 0.6f;
         }
 
         // ---- crush + ruido que sigue a la melodia (sucio pero limpio de nivel)
@@ -306,25 +312,33 @@ public:
         }
 
         // ---- filtro LP + HP (suave, sin resonancia agresiva)
-        if (sLp < 0.44f * (float) sr || sHp > 24.0f)
+        float lpEff = sLp;
+        if (sSweep > 0.01f)       // barrido de filtro al ritmo del tempo (misma nota, color que se mueve)
+        {
+            sweepPh += 1.0 / juce::jmax (4096.0, P.gateSamples * 4.0);
+            if (sweepPh >= 1.0) sweepPh -= 1.0;
+            const float lfo = 0.5f - 0.5f * std::cos (6.2831853f * (float) sweepPh);
+            lpEff = std::min (sLp, 9000.0f) * std::pow (0.06f, sSweep * lfo);
+        }
+        if (lpEff < 0.44f * (float) sr || sHp > 24.0f)
         {
             if ((coefCount++ & 7) == 0)
             {
-                const float gl_ = std::tan (3.14159265f * juce::jmin (sLp, 0.45f * (float) sr) / (float) sr);
+                const float gl_ = std::tan (3.14159265f * juce::jmin (lpEff, 0.45f * (float) sr) / (float) sr);
                 const float k = 1.25f;
                 a1 = 1.0f / (1.0f + gl_ * (gl_ + k)); a2 = gl_ * a1; a3 = gl_ * a2;
                 const float gh = std::tan (3.14159265f * sHp / (float) sr);
                 b1 = 1.0f / (1.0f + gh * (gh + k)); b2 = gh * b1; b3 = gh * b2;
                 kk = k;
             }
-            if (sLp < 0.44f * (float) sr) { xl = svfLp (0, xl); xr = svfLp (1, xr); }
+            if (lpEff < 0.44f * (float) sr) { xl = svfLp (0, xl); xr = svfLp (1, xr); }
             if (sHp > 24.0f) { xl = svfHp (0, xl); xr = svfHp (1, xr); }
         }
 
         // ---- tono: inclinacion oscuro <-> brillante (misma nota, distinto color) + aire
         if (std::abs (sTone) > 0.01f || sAir > 0.004f)
         {
-            const float gLo = std::pow (10.0f, -sTone * 11.0f / 20.0f), gHi = std::pow (10.0f, sTone * 11.0f / 20.0f);
+            const float gLo = std::pow (10.0f, -sTone * 15.0f / 20.0f), gHi = std::pow (10.0f, sTone * 15.0f / 20.0f);
             toneLp[0] += toneA * (xl - toneLp[0]); toneLp[1] += toneA * (xr - toneLp[1]);
             xl = toneLp[0] * gLo + (xl - toneLp[0]) * gHi;
             xr = toneLp[1] * gLo + (xr - toneLp[1]) * gHi;
@@ -332,6 +346,27 @@ public:
             const float hl = xl - airLp[0], hr = xr - airLp[1];
             xl += sAir * 1.6f * (hl + 0.35f * hl * std::abs (hl) * 4.0f);
             xr += sAir * 1.6f * (hr + 0.35f * hr * std::abs (hr) * 4.0f);
+        }
+
+        // ---- auto-pan al tempo y ensanchador (Haas) para que suene grande y caro
+        if (sPan > 0.01f)
+        {
+            panPh += 1.0 / juce::jmax (2048.0, P.gateSamples * 2.0);
+            if (panPh >= 1.0) panPh -= 1.0;
+            const float p = std::sin (6.2831853f * (float) panPh);
+            xl *= (1.0f - 0.8f * sPan * (0.5f + 0.5f * p)) * (1.0f + 0.25f * sPan);
+            xr *= (1.0f - 0.8f * sPan * (0.5f - 0.5f * p)) * (1.0f + 0.25f * sPan);
+        }
+        {
+            haasL[(size_t) hw] = xl; haasR[(size_t) hw] = xr;
+            if (sWiden > 0.01f)
+            {
+                const float dl = haasL[(size_t) ((hw - haasA) & 4095)], dr = haasR[(size_t) ((hw - haasB) & 4095)];
+                const float k = 1.0f / (1.0f + 0.35f * sWiden);
+                const float nl = (xl + sWiden * 0.6f * dr) * k, nr = (xr + sWiden * 0.6f * dl) * k;
+                xl = nl; xr = nr;
+            }
+            hw = (hw + 1) & 4095;
         }
 
         // ---- eco ping-pong limpio, con ducking para que no tape la melodia
@@ -349,8 +384,9 @@ public:
             fbLp[0] += fbLpA * (rdL - fbLp[0]); fbHpS[0] += fbHpA * (fbLp[0] - fbHpS[0]);
             fbLp[1] += fbLpA * (rdR - fbLp[1]); fbHpS[1] += fbHpA * (fbLp[1] - fbHpS[1]);
             const float fL = fbLp[0] - fbHpS[0], fR = fbLp[1] - fbHpS[1];
-            dline[0][(size_t) (dwp & dMask)] = softClip (xl + P.dlyFb * fR);
-            dline[1][(size_t) (dwp & dMask)] = softClip (xr + P.dlyFb * fL);
+            const float exl = xl + (P.fxOnly ? shL * sSrc * 0.6f : 0.0f), exr = xr + (P.fxOnly ? shR * sSrc * 0.6f : 0.0f);
+            dline[0][(size_t) (dwp & dMask)] = softClip (exl + P.dlyFb * fR);
+            dline[1][(size_t) (dwp & dMask)] = softClip (exr + P.dlyFb * fL);
             ++dwp;
             const float d = sDlyMix * duckGain();
             xl += d * rdL;
@@ -693,6 +729,8 @@ private:
     int64_t glStart = 0;
 
     float sAir = 0, sTone = 0, toneA = 0.1f, airA = 0.5f, toneLp[2] = { 0, 0 }, airLp[2] = { 0, 0 };
+    float sSweep = 0, sPan = 0, sWiden = 0; double sweepPh = 0, panPh = 0;
+    std::array<float, 4096> haasL {}, haasR {}; int hw = 0, haasA = 528, haasB = 816;
     float sGran = 0, sGen = 0, sDrive = 0, sChorus = 0, sDlyMix = 0, sGate = 0, sLp = 20000.0f, sHp = 20.0f;
     float hpLp[2] = { 0, 0 }, hpA = 0.02f, fbLpA = 0.4f, fbHpA = 0.03f, dcA = 0.002f;
     float adaaX[2] = { 0, 0 }, dcS[2] = { 0, 0 };

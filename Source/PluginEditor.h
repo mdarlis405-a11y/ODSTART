@@ -169,6 +169,14 @@ private:
     OdStartProcessor& proc;
 };
 
+// Boton del dado: FX aleatorios (siempre dentro del tono)
+class DiceButton : public juce::Button
+{
+public:
+    DiceButton() : juce::Button ("dice") {}
+    void paintButton (juce::Graphics& g, bool over, bool down) override;
+};
+
 // Medidores de entrada / salida (como el panel de Portal)
 class MeterBars : public juce::Component, private juce::Timer
 {
@@ -313,11 +321,12 @@ private:
     TexPresetBar presetBar;
     juce::ToggleButton reverseBtn { "REVERSE" };
     juce::ToggleButton fxOnlyBtn { "FX ONLY" };
-    juce::ToggleButton driftBtn { "DRIFT" };
+    DiceButton diceBtn;
+    juce::ToggleButton freezeBtn { "FREEZE" };
+    std::unique_ptr<BA> aFreeze;
     juce::Slider outKnob;
     MeterBars meters;
     std::unique_ptr<SA> aOut;
-    std::unique_ptr<BA> aDrift;
     PillGroup tuningPills;
     juce::Slider dryWet;
     WaveStrip wave;

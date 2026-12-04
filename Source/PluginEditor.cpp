@@ -1411,7 +1411,11 @@ TexturePage::TexturePage (OdStartProcessor& p)
     addAndMakeVisible (presetBar);
     addAndMakeVisible (reverseBtn);
     addAndMakeVisible (fxOnlyBtn);
-    addAndMakeVisible (driftBtn);
+    addAndMakeVisible (diceBtn);
+    addAndMakeVisible (freezeBtn);
+    freezeBtn.setTooltip ("Freezes half of each phrase and plays grains / glitch / delay on it");
+    diceBtn.setTooltip ("Random FX (stays in key)");
+    diceBtn.onClick = [this] { proc.randomizeTexture(); };
     addAndMakeVisible (meters);
     addAndMakeVisible (outKnob);
     outKnob.setSliderStyle (juce::Slider::RotaryHorizontalVerticalDrag);
@@ -1444,7 +1448,7 @@ TexturePage::TexturePage (OdStartProcessor& p)
     aOn      = std::make_unique<BA> (a, "texture", onBtn);
     aReverse = std::make_unique<BA> (a, "reverse", reverseBtn);
     aFxOnly = std::make_unique<BA> (a, "fxonly", fxOnlyBtn);
-    aDrift = std::make_unique<BA> (a, "drift", driftBtn);
+    aFreeze = std::make_unique<BA> (a, "frz", freezeBtn);
     aOut = std::make_unique<SA> (a, "texvol", outKnob);
     aGranKnob = std::make_unique<SA> (a, "granamt", granKnob);
     granKnob.textFromValueFunction = [] (double v) { return juce::String (juce::roundToInt (v * 100.0)) + "%"; };
@@ -1453,7 +1457,7 @@ TexturePage::TexturePage (OdStartProcessor& p)
     aDryWet  = std::make_unique<SA> (a, "texmix", dryWet);
 
     for (auto* c : std::initializer_list<juce::Component*> {
-             &orbGran, &orbSpace, &orbShine, &orbDirt, &presetBar, &reverseBtn, &fxOnlyBtn, &driftBtn, &outKnob, &meters, &tuningPills, &dryWet,
+             &orbGran, &orbSpace, &orbShine, &orbDirt, &presetBar, &reverseBtn, &fxOnlyBtn, &diceBtn, &freezeBtn, &outKnob, &meters, &tuningPills, &dryWet,
              &wave, &granKnob, &granLabel, &curveView, &curveTabs })
         allControls.push_back (c);
 
@@ -1524,7 +1528,8 @@ void TexturePage::resized()
 
     reverseBtn.setBounds (604, 302, 90, 26);
     fxOnlyBtn.setBounds (604, 404, 76, 26);
-    driftBtn.setBounds (604, 436, 76, 26);
+    diceBtn.setBounds (604, 436, 76, 26);
+    freezeBtn.setBounds (604, 372, 76, 26);
     outKnob.setBounds (824, 344, 40, 40);
     meters.setBounds (822, 404, 46, 58);
     tuningPills.setBounds (704, 302, 162, 26);
@@ -1589,4 +1594,25 @@ void MeterBars::paint (juce::Graphics& g)
     const float bw = 8.0f, top = b.getY(), hh = b.getHeight() - 12.0f;
     bar ({ b.getX() + 8.0f,  top, bw, hh }, std::sqrt (inL),  "IN");
     bar ({ b.getRight() - 8.0f - bw, top, bw, hh }, std::sqrt (outL), "OUT");
+}
+
+// ------------------------------------------------------------------ DiceButton
+void DiceButton::paintButton (juce::Graphics& g, bool over, bool down)
+{
+    auto b = getLocalBounds().toFloat().reduced (1.0f);
+    g.setColour (juce::Colour (0xff0b1114).withAlpha (down ? 1.0f : 0.8f));
+    g.fillRoundedRectangle (b, 8.0f);
+    g.setColour ((over ? Theme::accent : Theme::accent.withAlpha (0.45f)));
+    g.drawRoundedRectangle (b, 8.0f, 1.0f);
+    // dado
+    const float s = 15.0f;
+    juce::Rectangle<float> d (b.getX() + 9.0f, b.getCentreY() - s * 0.5f, s, s);
+    g.setColour (juce::Colour (0xffe9f5f3).withAlpha (over ? 1.0f : 0.8f));
+    g.drawRoundedRectangle (d, 3.5f, 1.2f);
+    const float px[5] = { 0.27f, 0.73f, 0.5f, 0.27f, 0.73f }, py[5] = { 0.27f, 0.27f, 0.5f, 0.73f, 0.73f };
+    for (int i = 0; i < 5; ++i)
+        g.fillEllipse (d.getX() + d.getWidth() * px[i] - 1.3f, d.getY() + d.getHeight() * py[i] - 1.3f, 2.6f, 2.6f);
+    g.setColour (juce::Colour (0xffe9f5f3).withAlpha (over ? 1.0f : 0.75f));
+    g.setFont (boldFont (10.0f));
+    g.drawText ("RANDOM", juce::Rectangle<float> (d.getRight() + 5.0f, b.getY(), b.getRight() - d.getRight() - 6.0f, b.getHeight()), juce::Justification::centredLeft);
 }

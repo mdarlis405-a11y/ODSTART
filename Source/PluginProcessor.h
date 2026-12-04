@@ -61,6 +61,7 @@ public:
     static int numTexPresets();
     static juce::String texPresetName (int i);
     void applyTexPreset (int i);
+    void randomizeTexture();
     std::atomic<float> uiTexLevel { 0.0f }, uiInLevel { 0.0f }, uiOutLevel { 0.0f };
 
     // ---- presets del usuario (SAVE / GUARDADOS) ----
@@ -140,6 +141,7 @@ private:
     };
     Limiter limiter;
     int lookAhead = 96;
+    double freeBeat = 0.0;
     float uiOutS = 0.0f, driftS = 0.0f, sInT = 0.0f, ddT = 0.0f;
     double driftPh = 0.0;
     float dryS = 1.0f, pTexS = 0.0f, pInS = 0.0f, levG = 1.0f, shLvlS = 0.0f;
