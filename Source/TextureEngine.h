@@ -38,6 +38,9 @@ public:
         float drive = 0.0f, lpHz = 20000.0f, hpHz = 20.0f, chorus = 0.0f;
         // tono (sin cambiar la nota): -1 oscuro .. +1 brillante, aire (brillo extra), corte de graves
         float tone = 0.0f, air = 0.0f, lowCutHz = 170.0f;
+        // la melodia pasa por la cadena de efectos (insert) / fragmentos / ruido
+        float srcIn = 0.0f, fragLevel = 0.0f, fragSizeSec = 0.06f, crush = 0.0f;
+        double fragGrid = 5512.0;
         // eco
         float dlyMix = 0.0f, dlySamples = 10000.0f, dlyFb = 0.4f;
     };
@@ -52,7 +55,7 @@ public:
         for (int i = 0; i <= 4096; ++i) sinTab[(size_t) i] = std::sin (6.2831853f * (float) i / 4096.0f);
         fastRel  = std::exp (-1.0f / (0.003f * (float) sr));
         slowCoef = 1.0f - std::exp (-1.0f / (0.08f * (float) sr));
-        smK      = 1.0f - std::exp (-1.0f / (0.025f * (float) sr));
+        smK      = 1.0f - std::exp (-1.0f / (0.006f * (float) sr));
         genAtk   = 1.0f - std::exp (-1.0f / (0.012f * (float) sr));
         genRel   = 1.0f - std::exp (-1.0f / (0.30f * (float) sr));
         hpA      = 1.0f - std::exp (-6.2831853f * 170.0f / (float) sr);
@@ -71,6 +74,8 @@ public:
         for (auto& d : dline) std::fill (d.begin(), d.end(), 0.0f);
         for (auto& c : chBuf) std::fill (c.begin(), c.end(), 0.0f);
         for (auto& g : grains) g.on = false;
+        for (auto& g : frag) g.on = false;
+        fragCount = 0.0; crushCnt = 0; crL = crR = 0.0f; nLp[0] = nLp[1] = 0.0f; sSrc = sFrag = sCrush = 0.0f;
         absWp = 0; grainCountdown = 0.0; gridCount = 0.0;
         envFast = envSlow = 0.0f; onsetCool = 0; lastGL = lastGR = 0.0f;
         glPhase = 0.0; glActive = false; glIdx = 0; gatePhase = 0.0;
@@ -93,6 +98,7 @@ public:
 
     void setParams (const Params& p)
     {
+        if (p.density > P.density * 1.5f) grainCountdown = std::min (grainCountdown, 1.0);
         P = p;
         hpA = P.lowCutHz < 20.0f ? 0.0f : 1.0f - std::exp (-6.2831853f * P.lowCutHz / (float) sr);
         norm = 0.9f / std::sqrt (std::max (1.0f, P.density * P.sizeSec));
@@ -135,6 +141,9 @@ public:
         sDlyMix += (P.dlyMix - sDlyMix) * smK;
         sGate   += (P.gateDepth - sGate) * smK;
         sAir    += (P.air - sAir) * smK;
+        sSrc    += (P.srcIn - sSrc) * smK;
+        sFrag   += (P.fragLevel - sFrag) * smK;
+        sCrush  += (P.crush - sCrush) * smK;
         sTone   += (juce::jlimit (-1.0f, 1.0f, P.tone + pitchMod * 0.8f) - sTone) * smK;
         const float lpT = juce::jlimit (60.0f, 0.45f * (float) sr, P.lpHz * std::exp2 (fltOct));
         const float hpT = juce::jlimit (20.0f, 0.45f * (float) sr, P.hpHz * std::exp2 (fltOct));
@@ -222,9 +231,56 @@ public:
         xl *= wgt * gate;
         xr *= wgt * gate;
 
-        // ---- limpieza de graves (nada de barro)
+        // ---- fragmentos: micro-trozos de la melodia repetidos en la rejilla del tempo (misma nota)
+        if (sFrag > 0.003f || P.fragLevel > 0.003f)
+        {
+            fragCount -= 1.0;
+            if (fragCount <= 0.0) { fragCount += juce::jmax (256.0, P.fragGrid); spawnFrag(); }
+            float fl = 0.0f, fr2 = 0.0f;
+            for (auto& g : frag)
+            {
+                if (! g.on) continue;
+                const float t = (float) g.age / (float) g.len;
+                const float w = 0.5f - 0.5f * std::cos (6.2831853f * t);
+                const int64_t i0 = (int64_t) std::floor (g.pos);
+                const float fr = (float) (g.pos - (double) i0);
+                const size_t im = (size_t) ((i0 - 1) & ringMask), a = (size_t) (i0 & ringMask),
+                             b = (size_t) ((i0 + 1) & ringMask), c2 = (size_t) ((i0 + 2) & ringMask);
+                fl  += cubic (ring[0][im], ring[0][a], ring[0][b], ring[0][c2], fr) * w * g.gl;
+                fr2 += cubic (ring[1][im], ring[1][a], ring[1][b], ring[1][c2], fr) * w * g.gr;
+                g.pos += g.inc;
+                if (++g.age >= g.len) g.on = false;
+            }
+            xl += fl * sFrag * 0.9f * wgt;
+            xr += fr2 * sFrag * 0.9f * wgt;
+        }
+
+        // ---- limpieza de graves (solo en los efectos: la melodia directa conserva sus graves)
         hpLp[0] += hpA * (xl - hpLp[0]); xl -= hpLp[0];
         hpLp[1] += hpA * (xr - hpLp[1]); xr -= hpLp[1];
+
+        // ---- la melodia entra en la cadena (insert): GRIT y SHINE actuan sobre ella desde el primer movimiento
+        if (sSrc > 0.001f)
+        {
+            xl += inL * wgt * sSrc * 0.6f;
+            xr += inR * wgt * sSrc * 0.6f;
+        }
+
+        // ---- crush + ruido que sigue a la melodia (sucio pero limpio de nivel)
+        if (sCrush > 0.003f)
+        {
+            const int hold = 1 + (int) (sCrush * 4.0f);
+            const float levels = std::exp2 (14.0f - 9.0f * sCrush);
+            if ((crushCnt++ % hold) == 0) { crL = xl; crR = xr; }
+            const float blend = juce::jmin (1.0f, sCrush * 5.0f);
+            xl += (std::round (crL * levels) / levels - xl) * blend;
+            xr += (std::round (crR * levels) / levels - xr) * blend;
+            const float n0 = noise(), n1 = noise();
+            nLp[0] += 0.3f * (n0 - nLp[0]); nLp[1] += 0.3f * (n1 - nLp[1]);
+            const float amp = sCrush * 1.4f * juce::jmin (0.5f, envSlow);
+            xl += (n0 - nLp[0]) * amp;
+            xr += (n1 - nLp[1]) * amp;
+        }
 
         // ---- chorus / ensemble
         if (sChorus > 0.002f)
@@ -281,7 +337,7 @@ public:
         // ---- eco ping-pong limpio, con ducking para que no tape la melodia
         if (sDlyMix > 0.002f || P.dlyMix > 0.002f)
         {
-            dlyCur += ((double) P.dlySamples - dlyCur) * 0.0003;
+            dlyCur += ((double) P.dlySamples - dlyCur) * 0.0015;
             const double cur = juce::jlimit (16.0, (double) (dlySize - 8), dlyCur);
             const double rp = (double) dwp - cur;
             const int64_t i0 = (int64_t) std::floor (rp);
@@ -576,6 +632,27 @@ private:
         g->on = true;
     }
 
+    void spawnFrag()
+    {
+        Grain* g = nullptr;
+        for (auto& x : frag) if (! x.on) { g = &x; break; }
+        if (g == nullptr) return;
+        const double grid = juce::jmax (256.0, P.fragGrid);
+        double len = juce::jmax (96.0, (double) P.fragSizeSec * sr * (0.75 + 0.5 * (double) rng.nextFloat()));
+        double off = (double) (1 + rng.nextInt (4)) * grid;
+        off = juce::jmax (off, len + 64.0);
+        off = juce::jmin (off, (double) (ringSize - 64) - len);
+        const double start = (double) absWp - off - len;
+        const bool rev = rng.nextFloat() < 0.28f;
+        g->pos = rev ? start + len : start;
+        g->inc = rev ? -1.0 : 1.0;
+        g->len = (int) len; g->age = 0;
+        const float pan = juce::jlimit (-1.0f, 1.0f, 0.9f * (2.0f * rng.nextFloat() - 1.0f));
+        const float ang = (pan + 1.0f) * 0.7853982f;
+        g->gl = std::cos (ang) * 1.4142135f; g->gr = std::sin (ang) * 1.4142135f;
+        g->on = true;
+    }
+
     void newSlice()
     {
         glActive = rng.nextFloat() < P.glProb;
@@ -599,6 +676,10 @@ private:
     int64_t absWp = 0, dwp = 0, chW = 0;
 
     std::array<Grain, 64> grains;
+    std::array<Grain, 24> frag;
+    double fragCount = 0.0;
+    int crushCnt = 0;
+    float crL = 0.0f, crR = 0.0f, nLp[2] = { 0, 0 }, sSrc = 0.0f, sFrag = 0.0f, sCrush = 0.0f;
     double grainCountdown = 0.0, gridCount = 0.0;
     float norm = 0.5f, lastGL = 0.0f, lastGR = 0.0f;
 

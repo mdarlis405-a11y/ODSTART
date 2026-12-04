@@ -19,30 +19,31 @@ namespace
     };
 
     const TexPreset texPresets[] = {
-        { "Ay Muchacha",  { -.30f, .45f,  .45f, .25f,  .30f,-.25f, -.30f,-.35f }, .80f, .00f, 1, .30f, .25f, .80f, .40f, 0, 0, 0, 0,  .10f, .10f, 0 },
-        { "Volao",        { -.55f, .55f,  .92f, .15f,  .15f,-.10f,  .10f, .05f }, .40f, .00f, 1, .30f, .20f, 1.0f, .35f, 0, 0, 0, 0,  .00f, .20f, 0 },
-        { "Frisao",       {  .10f,-.30f,  .70f, .55f,  .45f,-.30f, -.25f,-.65f }, .70f, .00f, 1, .35f, .30f, .90f, .45f, 0, 0, 0, 0,  .25f, .35f, 1 },
-        { "Concho",       { -.60f, .70f,  .15f, .25f,  .25f,-.20f,  .30f, .30f }, 1.0f, 1.0f, 2, .25f, .20f, .35f, .30f, 1, 0, 2, 0,  .15f, .00f, 0 },
-        { "Cielo",        {  .35f, .20f,  .75f, .75f,  .10f, .90f,  .55f, .10f }, .55f, .00f, 1, .35f, .30f, 1.0f, .35f, 0, 0, 0, 0,  .80f, .85f, 1 },
-        { "En la cola",   {  .45f,-.45f,  .90f,-.55f,  .85f,-.50f, -.85f,-.10f }, .60f, .00f, 1, .30f, .35f, 1.0f, .65f, 0, 0, 0, 0, -.85f, .00f, 1 },
-        { "Mangu",        {  .30f, .30f,  .35f, .10f,  .40f,-.35f, -.20f, .45f }, .85f, .60f, 1, .35f, .30f, .55f, .40f, 1, 0, 0, 1,  .05f, .00f, 0 },
-        { "Hielo",        { -.70f, .85f,  .55f, .85f,  .20f, .95f,  .85f, .10f }, .80f, .00f, 1, .40f, .25f, .90f, .30f, 0, 0, 0, 0,  .90f, 1.0f, 0 },
-        { "Aire de qué",  {  .00f, .45f,  .60f, .80f,  .35f, .70f,  .35f,-.60f }, .45f, .00f, 1, .30f, .20f, 1.0f, .40f, 0, 0, 0, 0,  .50f, .75f, 1 },
-        { "Maniatic",     { -.75f, .85f,  .15f, .10f,  .40f,-.30f,  .10f, .90f }, 1.0f, .50f, 2, .60f, .45f, .30f, .30f, 2, 1, 0, 0,  .00f, .00f, 0 },
-        { "Dembow Fuego", { -.40f, .65f,  .10f, .20f,  .55f,-.35f,  .20f, .85f }, .90f, .90f, 1, .25f, .20f, .25f, .30f, 1, 0, 2, 0,  .20f, .05f, 0 },
-        { "Perreo Lento", {  .15f,-.25f,  .55f,-.35f,  .50f,-.40f, -.65f, .55f }, .75f, .45f, 1, .30f, .30f, .65f, .50f, 1, 0, 0, 0, -.55f, .00f, 0 },
-        { "Tiguere",      { -.65f, .75f,  .20f, .30f,  .65f,-.30f,  .90f, .05f }, .85f, .50f, 2, .55f, .30f, .45f, .55f, 0, 1, 0, 0,  .45f, .25f, 0 },
-        { "Malecon",      { -.30f, .40f,  .55f, .55f,  .60f,-.40f,  .35f,-.35f }, .55f, .00f, 1, .30f, .30f, .85f, .55f, 0, 0, 0, 0,  .50f, .45f, 1 },
-        { "Colmado",      { -.15f, .35f, -.45f,-.25f,  .25f,-.20f, -.90f, .35f }, .70f, .00f, 1, .30f, .20f, .45f, .35f, 1, 0, 0, 0, -.30f, .00f, 0 },
-        { "Guagua",       { -.65f, .65f,  .05f, .20f,  .85f,-.45f,  .25f,-.40f }, .60f, .95f, 2, .45f, .25f, .40f, .60f, 0, 0, 2, 0,  .30f, .10f, 0 },
-        { "Jevi",         {  .10f, .20f,  .25f, .00f,  .15f,-.10f, -.85f,-.45f }, .60f, .00f, 1, .30f, .20f, .50f, .25f, 2, 0, 0, 0, -.45f, .00f, 0 },
-        { "Vaina Loca",   { -.85f, .90f,  .40f, .20f, -.55f,-.55f,  .55f, .75f }, 1.0f, .75f, 1, .70f, .45f, .55f, .50f, 2, 1, 0, 1,  .10f, .00f, 1 },
-        { "Bellaqueo",    { -.45f, .50f,  .20f, .45f,  .35f,-.20f,  .70f,-.55f }, .75f, .35f, 1, .35f, .25f, .55f, .35f, 0, 0, 0, 0,  .40f, .30f, 0 },
-        { "Madruga",      {  .50f,-.55f,  .80f,-.75f,  .75f,-.60f, -.90f, .00f }, .50f, .00f, 1, .30f, .35f, 1.0f, .55f, 0, 0, 0, 0, -.95f, .00f, 1 },
-        { "Trap Casa",    { -.75f, .75f,  .10f, .15f,  .30f,-.25f,  .30f, .70f }, 1.0f, 1.0f, 2, .20f, .15f, .30f, .35f, 1, 0, 2, 0,  .30f, .10f, 0 },
-        { "Drill Calle",  { -.60f, .80f,  .15f,-.10f,  .45f,-.30f,  .45f, .60f }, .95f, .55f, 1, .45f, .35f, .35f, .35f, 2, 1, 0, 1, -.15f, .00f, 0 },
-        { "Neon Miami",   { -.20f, .50f,  .45f, .85f,  .30f, .85f,  .60f,-.50f }, .60f, .30f, 1, .30f, .25f, .85f, .35f, 0, 0, 0, 0,  .65f, .70f, 1 },
-        { "Lluvia Slow",  {  .30f,-.65f,  .85f,-.30f,  .70f,-.45f, -.75f,-.35f }, .55f, .00f, 1, .35f, .30f, 1.0f, .60f, 0, 0, 0, 0, -.60f, .00f, 1 },
+        // name            GRAIN(size,dens)  SPACE(room,bright) SHINE(time,air/frag) GRIT(LP/HP,drive/crush)  gran gate rate spr  fb   rev  dly sat gl q r   tone  air  fx
+        { "Ay Muchacha",  {  .50f, .20f,   -.20f, .30f,    .00f, .00f,    -.65f, .10f }, .90f, .00f, 1, .30f, .25f, .70f, .40f, 0, 0, 0, 0, -.25f, .00f, 0 },
+        { "Volao",        {  .00f, .00f,    .95f,-.20f,    .30f, .30f,     .00f, .00f }, .50f, .00f, 1, .30f, .20f, 1.0f, .35f, 0, 0, 0, 0, -.15f, .15f, 0 },
+        { "Frisao",       { -.60f, .60f,    .20f, .50f,   -.30f,-.90f,     .40f, .20f }, .80f, .00f, 1, .50f, .30f, .60f, .45f, 0, 0, 0, 0,  .30f, .35f, 1 },
+        { "Concho",       { -.30f, .50f,    .00f, .00f,    .00f, .00f,     .00f, .85f }, 1.0f, 1.0f, 2, .25f, .20f, .30f, .30f, 1, 0, 2, 0,  .10f, .00f, 0 },
+        { "Cielo",        {  .20f, .60f,    .70f, .95f,    .50f, .98f,     .90f, .00f }, .50f, .00f, 1, .35f, .30f, 1.0f, .35f, 0, 0, 0, 0,  .95f, 1.0f, 1 },
+        { "En la cola",   {  .00f, .00f,    .30f, .00f,    .90f,-.40f,    -.30f, .00f }, .50f, .00f, 1, .30f, .35f, .60f, .85f, 0, 0, 0, 0, -.20f, .00f, 1 },
+        { "Mangu",        {  .60f,-.40f,    .00f, .30f,    .00f, .00f,     .20f, .60f }, .90f, .50f, 0, .35f, .30f, .40f, .40f, 1, 0, 0, 1,  .00f, .00f, 0 },
+        { "Hielo",        { -.90f, .90f,    .30f, .95f,    .10f, .90f,     .80f,-.35f }, .90f, .00f, 1, .40f, .25f, .90f, .30f, 0, 0, 0, 0,  .90f, 1.0f, 0 },
+        { "Aire de qué",  { -.20f, .80f,    .50f, .70f,   -.10f, .90f,     .20f,-.90f }, .60f, .00f, 1, .30f, .20f, 1.0f, .40f, 0, 0, 0, 0,  .50f, .75f, 1 },
+        { "Maniatic",     { -.80f, .90f,    .10f, .10f,    .40f,-.50f,     .50f, .98f }, 1.0f, .50f, 2, .60f, .45f, .30f, .30f, 2, 1, 0, 0,  .10f, .00f, 0 },
+        { "Dembow Fuego", {  .00f, .00f,    .20f, .20f,    .50f,-.30f,     .60f, .30f }, .60f, .95f, 0, .25f, .20f, .30f, .45f, 1, 0, 0, 0,  .20f, .05f, 0 },
+        { "Perreo Lento", {  .70f,-.70f,    .60f,-.50f,    .70f,-.20f,    -.85f, .30f }, .90f, .40f, 0, .30f, .30f, .70f, .50f, 1, 0, 0, 0, -.70f, .00f, 0 },
+        { "Tiguere",      {  .00f, .00f,   -.50f, .50f,    .00f, .00f,     .75f, .55f }, .00f, .00f, 1, .30f, .20f, .50f, .35f, 1, 0, 0, 0,  .40f, .20f, 0 },
+        { "Malecon",      { -.20f, .30f,    .55f, .40f,   -.20f,-.90f,     .20f, .00f }, .60f, .00f, 1, .30f, .30f, .85f, .30f, 0, 0, 0, 0,  .20f, .30f, 1 },
+        { "Colmado",      {  .00f, .30f,   -.60f, .00f,    .00f, .00f,    -.40f,-.85f }, .70f, .00f, 1, .30f, .20f, .45f, .35f, 1, 0, 0, 0, -.30f, .00f, 0 },
+        { "Guagua",       { -.40f, .50f,    .00f, .00f,   -.80f,-.20f,     .20f, .30f }, .70f, .90f, 2, .45f, .25f, .30f, .60f, 0, 0, 2, 0,  .30f, .10f, 0 },
+        { "Jevi",         {  .00f, .00f,    .00f, .00f,    .00f, .00f,    -.55f, .95f }, .00f, .00f, 1, .30f, .20f, .40f, .25f, 2, 0, 0, 0, -.30f, .00f, 0 },
+        { "Vaina Loca",   { -.90f, .90f,    .50f, .00f,   -.60f,-.80f,     .60f,-.70f }, 1.0f, .75f, 1, .70f, .45f, .55f, .50f, 2, 1, 0, 1,  .10f, .00f, 1 },
+        { "Bellaqueo",    { -.50f, .40f,    .00f, .30f,   -.30f,-.50f,     .30f, .55f }, .70f, .70f, 1, .35f, .25f, .30f, .45f, 1, 0, 0, 0,  .30f, .20f, 0 },
+        { "Madruga",      {  .80f,-.80f,    .95f,-.90f,    .00f, .00f,    -1.0f, .00f }, .70f, .00f, 1, .30f, .35f, 1.0f, .55f, 0, 0, 0, 0, -.95f, .00f, 1 },
+        { "Trap Casa",    { -.90f, .90f,    .00f, .00f,    .00f, .00f,     .80f, .50f }, 1.0f, 1.0f, 2, .20f, .15f, .30f, .35f, 1, 0, 2, 0,  .50f, .10f, 0 },
+        { "Drill Calle",  { -.50f, .60f,    .20f,-.30f,    .00f, .00f,    -.30f,-.80f }, .90f, .55f, 1, .45f, .35f, .35f, .35f, 2, 1, 0, 1, -.15f, .00f, 0 },
+        { "Neon Miami",   {  .30f, .50f,    .70f, .70f,    .50f, .40f,     .00f, .40f }, .60f, .85f, 1, .30f, .25f, .85f, .55f, 1, 0, 0, 0,  .60f, .60f, 1 },
+        { "Lluvia Slow",  { -.80f,-.60f,    .80f, .00f,    .60f,-.10f,    -.20f,-.55f }, .80f, .00f, 1, .35f, .30f, .90f, .60f, 0, 0, 0, 0, -.25f, .30f, 1 },
     };
 }
 
@@ -657,9 +658,9 @@ void OdStartProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
 
         TextureEngine::Params tp;
         // GRAIN: x = tamano del grano, y = densidad, distancia = cantidad (siempre a la altura original)
-        tp.granLevel = pGranAmt->load() * a1 * 1.25f;
+        tp.granLevel = pGranAmt->load() * a1 * 1.8f;
         tp.sizeSec   = 0.02f * std::pow (25.0f, (x1 + 1.0f) * 0.5f);
-        tp.density   = 3.0f * std::pow (18.0f, (y1 + 1.0f) * 0.5f);
+        tp.density   = 8.0f * std::pow (9.0f, (y1 + 1.0f) * 0.5f);
         tp.pitchSt   = 0.0f;
         tp.offsetSec = 0.02f * std::pow (75.0f, pGrOffset->load());
         tp.spread    = pGrSpread->load();
@@ -687,21 +688,32 @@ void OdStartProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
 
         // GRIT: x<0 filtro paso bajo, x>0 paso alto; y>0 saturacion limpia, y<0 chorus
         tp.satType = (int) pSatType->load();
-        tp.drive   = a4 * std::max (0.0f, y4) * 1.15f;
-        tp.chorus  = a4 * std::max (0.0f, -y4);
+        tp.drive   = a4 * std::max (0.0f, y4) * 1.4f;
+        tp.chorus  = 0.0f;
+        tp.crush   = a4 * std::max (0.0f, -y4);
         tp.lpHz    = 16000.0f * std::pow (380.0f / 16000.0f, a4 * std::max (0.0f, -x4));
         tp.hpHz    = 20.0f * std::pow (2400.0f / 20.0f, a4 * std::max (0.0f, x4));
 
         // color: tono (oscuro<->brillante) y aire, sin tocar la nota; corte de graves elegible
         static const float lowCuts[4] = { 0.0f, 100.0f, 180.0f, 300.0f };
         tp.tone     = pTone->load();
-        tp.air      = juce::jlimit (0.0f, 1.0f, pAir->load() + a3 * std::max (0.0f, y3));
         tp.lowCutHz = lowCuts[juce::jlimit (0, 3, (int) pLowCut->load())];
 
-        // SHINE: x = tiempo del eco, y = eco (abajo) -> aire brillante (arriba)
-        tp.dlyMix     = a3 * (1.0f - 0.8f * std::max (0.0f, y3)) * 1.1f;
-        tp.dlySamples = (float) juce::jmin (samplesPerBeat * (double) dlyBeats[juce::jlimit (0, 3, (int) ((x3 + 1.0f) * 2.0f))], 250000.0);
+        // SHINE: x = tiempo / tamano de los fragmentos; abajo = eco + fragmentos de la melodia, arriba = aire brillante
+        const float up = std::max (0.0f, y3), dn = std::max (0.0f, -y3);
+        static const float fragBeats[4] = { 0.125f, 0.25f, 0.375f, 0.5f };
+        const int xi = juce::jlimit (0, 3, (int) ((x3 + 1.0f) * 2.0f));
+        tp.air        = juce::jlimit (0.0f, 1.0f, pAir->load() + a3 * up * 1.3f);
+        tp.dlyMix     = a3 * (0.4f + 0.7f * dn) * (1.0f - 0.7f * up) * 1.1f;
+        tp.dlySamples = (float) juce::jmin (samplesPerBeat * (double) dlyBeats[xi], 250000.0);
         tp.dlyFb      = pDlyFb->load() * 0.75f;
+        tp.fragGrid   = samplesPerBeat * (double) fragBeats[xi] * 0.5;
+        tp.fragSizeSec = (float) juce::jlimit (0.03, 0.2, (double) tp.fragGrid / sr * 1.3);
+        tp.fragLevel  = a3 * (0.3f + 1.0f * dn);
+        tp.srcIn      = std::min (1.0f, std::max (a3, a4));
+        sInT          = tp.srcIn;
+        ddT           = std::min (1.0f, std::max (sInT, 0.45f * a1 + 0.2f * a2));
+
         engine.setParams (tp);
 
         // SPACE: x = tamano de sala, y = brillo, distancia = cantidad
@@ -710,8 +722,8 @@ void OdStartProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
         sp.damp = 0.85f - 0.8f * (y2 + 1.0f) * 0.5f;
         sp.shimmer = 0.0f;
         space.setParams (sp);
-        revLvlT = a2 * pRevMix->load() * 1.1f;
-        sendT   = a2 * 0.55f;
+        revLvlT = a2 * pRevMix->load() * 2.0f;
+        sendT   = a2 * 0.95f;
         shLvlT  = 0.0f;
 
         if (havePpq && playing)
@@ -730,7 +742,7 @@ void OdStartProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
     const float aDown1   = 1.0f - std::exp (-1.0f / (0.0020f * (float) sr));
     const float aUp1     = 1.0f - std::exp (-1.0f / (0.0040f * (float) sr));
     const float aStage2  = 1.0f - std::exp (-1.0f / (0.0015f * (float) sr));
-    const float aParam   = 1.0f - std::exp (-1.0f / (0.010f * (float) sr));
+    const float aParam   = 1.0f - std::exp (-1.0f / (0.004f * (float) sr));
     const float aPow     = 1.0f - std::exp (-1.0f / (0.08f * (float) sr));
     const float aLevDown = 1.0f - std::exp (-1.0f / (0.004f * (float) sr));
     const float aLevUp   = 1.0f - std::exp (-1.0f / (0.25f * (float) sr));
@@ -841,8 +853,8 @@ void OdStartProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
             sendS   += (sendT - sendS) * aParam;
             shLvlS  += (shLvlT - shLvlS) * aParam;
             float wl = 0.0f, wr = 0.0f, sl = 0.0f, sr2 = 0.0f;
-            const float rin = sendS * (0.8f);
-            space.process ((tl + srcL * wgt * 0.5f) * rin, (tr + srcR * wgt * 0.5f) * rin, wl, wr, sl, sr2);
+            const float rin = sendS;
+            space.process ((srcL * wgt * 0.9f + tl * 0.3f) * rin, (srcR * wgt * 0.9f + tr * 0.3f) * rin, wl, wr, sl, sr2);
             const float duck = engine.duckGain();
             tl += (wl * revLvlS + sl * shLvlS) * duck;
             tr += (wr * revLvlS + sr2 * shLvlS) * duck;
@@ -850,7 +862,7 @@ void OdStartProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
             // nivelador: la textura nunca tapa a la melodia (evita saturar la mezcla)
             pTexS += ((tl * tl + tr * tr) * 0.5f - pTexS) * aPow;
             pInS  += ((srcL * srcL + srcR * srcR) * 0.5f - pInS) * aPow;
-            const float levT = std::min (1.0f, std::sqrt (std::max (pInS * 0.12f, 0.0006f) / (pTexS + 1.0e-9f)));
+            const float levT = std::min (1.0f, std::sqrt (std::max (pInS * (0.14f + 0.45f * sInT * sInT), 0.0006f) / (pTexS + 1.0e-9f)));
             levG += (levT - levG) * (levT < levG ? aLevDown : aLevUp);
             tl *= levG; tr *= levG;
 
@@ -882,8 +894,9 @@ void OdStartProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
             texAmtS  += (amtT - texAmtS) * aParam;
             texMixS  += (tmixT - texMixS) * aParam;
             texVolS  += (volT - texVolS) * aParam;
-            const float amt = texGain * texAmtS * (fxOnly ? 4.4f : 2.4f) * texMixS * texVolS;
-            dryS += ((fxOnly ? 1.0f - texGain : 1.0f) - dryS) * aParam;   // melodia fuera: solo suenan los FX
+            const float amt = texGain * texAmtS * (fxOnly ? 2.1f : 1.7f) * texMixS * texVolS;
+            const float fIns = std::min (1.0f, amt * 0.6f);
+            dryS += ((fxOnly ? 1.0f - texGain : 1.0f - ddT * fIns) - dryS) * aParam;   // la melodia cede su sitio a los efectos
             for (int c2 = 0; c2 < numCh; ++c2)
                 main.setSample (c2, i, main.getSample (c2, i) * dryS + (c2 == 0 ? tL[i] : tR[i]) * amt);
         }
@@ -891,7 +904,7 @@ void OdStartProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
 
     // ---------------- limitador transparente con anticipacion (solo actua con texturas activas)
     {
-        const float thr = (texActive || texGain > 0.0005f) ? 0.96f : 1.0e9f;
+        const float thr = (texActive || texGain > 0.0005f) ? 0.89f : 1.0e9f;
         for (int i = 0; i < numSamples; ++i)
         {
             float l = main.getSample (0, i), r = numCh > 1 ? main.getSample (1, i) : l;
