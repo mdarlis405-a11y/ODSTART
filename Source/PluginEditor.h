@@ -115,7 +115,14 @@ public:
 private:
     void timerCallback() override { repaint(); }
     void setShape (int i);
-    void step (int d) { setShape (((selected + d) % 16 + 16) % 16); }
+    // 16 formas visibles: mezcla de las propias y las estilo Kickstart
+    static constexpr int gridShapes[16] = { 16, 18, 26, 3, 4, 20, 28, 30, 15, 8, 22, 21, 5, 9, 13, 14 };
+    void step (int d)
+    {
+        int pos = 0;
+        for (int i = 0; i < 16; ++i) if (gridShapes[i] == selected) pos = i;
+        setShape (gridShapes[((pos + d) % 16 + 16) % 16]);
+    }
     void askSaveName();
     void showPresetMenu (juce::Rectangle<int> target);
 

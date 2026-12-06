@@ -1,4 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
+set(CMAKE_OSX_ARCHITECTURES "arm64;x86_64" CACHE STRING "Universal build (Apple Silicon + Intel)" FORCE)
+set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "" FORCE)
 project(ODSTART VERSION 0.2.0)
 
 include(FetchContent)
@@ -14,7 +16,7 @@ juce_add_plugin(ODSTART
     FORMATS VST3 AU Standalone
     PRODUCT_NAME "FRISAO"
     IS_SYNTH FALSE
-    NEEDS_MIDI_INPUT FALSE
+    NEEDS_MIDI_INPUT TRUE
     IS_MIDI_EFFECT FALSE)
 
 target_sources(ODSTART PRIVATE

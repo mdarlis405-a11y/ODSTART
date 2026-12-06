@@ -13,6 +13,7 @@ public:
     static constexpr int waveBinsCount = 512;
     static constexpr int keyBufSize = 32768;
     static constexpr int numTexCurves = 3;   // 0 intensidad, 1 filtro, 2 pitch
+    static constexpr int numShapes = 32;     // 0-15 curvas propias, 16-31 estilo Kickstart
     static constexpr int discoShape = 15;    // "PA LA DISCO" (curva por defecto)
 
     OdStartProcessor();
@@ -27,7 +28,7 @@ public:
     bool hasEditor() const override { return true; }
 
     const juce::String getName() const override { return "FRISAO"; }
-    bool acceptsMidi() const override { return false; }
+    bool acceptsMidi() const override { return true; }
     bool producesMidi() const override { return false; }
     double getTailLengthSeconds() const override { return 0.0; }
 
@@ -95,6 +96,7 @@ private:
         pFlt, pFltType, pFltCut, pFltRes, pTexVol,
         pScon, pGranAmt, pDeep, pReverse, pTuning, pShimmer, pGrFb, pGenMode, pGenLvl, pGate, pGateRate;
     std::array<Ptr, 8> pO {};
+    std::array<int, 128> midiHits {}; int numMidiHits = 0;
     Ptr pTone, pAir, pLowCut;
 
     static Nodes sanitise (const Nodes&);
