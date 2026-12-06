@@ -275,15 +275,15 @@ public:
         // ---- crush + ruido que sigue a la melodia (sucio pero limpio de nivel)
         if (sCrush > 0.003f)
         {
-            const int hold = 1 + (int) (sCrush * 4.0f);
-            const float levels = std::exp2 (14.0f - 9.0f * sCrush);
+            const int hold = 1 + (int) (sCrush * 2.0f);
+            const float levels = std::exp2 (14.0f - 6.0f * sCrush);
             if ((crushCnt++ % hold) == 0) { crL = xl; crR = xr; }
             const float blend = juce::jmin (1.0f, sCrush * 5.0f);
             xl += (std::round (crL * levels) / levels - xl) * blend;
             xr += (std::round (crR * levels) / levels - xr) * blend;
             const float n0 = noise(), n1 = noise();
             nLp[0] += 0.3f * (n0 - nLp[0]); nLp[1] += 0.3f * (n1 - nLp[1]);
-            const float amp = sCrush * 1.4f * juce::jmin (0.5f, envSlow);
+            const float amp = sCrush * 0.35f * juce::jmin (0.4f, envSlow);
             xl += (n0 - nLp[0]) * amp;
             xr += (n1 - nLp[1]) * amp;
         }
@@ -315,7 +315,7 @@ public:
         float lpEff = sLp;
         if (sSweep > 0.01f)       // barrido de filtro al ritmo del tempo (misma nota, color que se mueve)
         {
-            sweepPh += 1.0 / juce::jmax (4096.0, P.gateSamples * 4.0);
+            sweepPh += 1.0 / juce::jmax (4096.0, P.gateSamples * 16.0);
             if (sweepPh >= 1.0) sweepPh -= 1.0;
             const float lfo = 0.5f - 0.5f * std::cos (6.2831853f * (float) sweepPh);
             lpEff = std::min (sLp, 9000.0f) * std::pow (0.06f, sSweep * lfo);
@@ -378,8 +378,9 @@ public:
             const int64_t i0 = (int64_t) std::floor (rp);
             const float fr = (float) (rp - (double) i0);
             const size_t a = (size_t) (i0 & dMask), b = (size_t) ((i0 + 1) & dMask);
-            const float rdL = dline[0][a] + (dline[0][b] - dline[0][a]) * fr;
-            const float rdR = dline[1][a] + (dline[1][b] - dline[1][a]) * fr;
+            const size_t am = (size_t) ((i0 - 1) & dMask), bp = (size_t) ((i0 + 2) & dMask);
+            const float rdL = cubic (dline[0][am], dline[0][a], dline[0][b], dline[0][bp], fr);
+            const float rdR = cubic (dline[1][am], dline[1][a], dline[1][b], dline[1][bp], fr);
             // la realimentacion pasa por un filtro paso banda: el eco nunca se vuelve barro ni chirrido
             fbLp[0] += fbLpA * (rdL - fbLp[0]); fbHpS[0] += fbHpA * (fbLp[0] - fbHpS[0]);
             fbLp[1] += fbLpA * (rdR - fbLp[1]); fbHpS[1] += fbHpA * (fbLp[1] - fbHpS[1]);

@@ -4,7 +4,7 @@
 #include <cmath>
 #include <vector>
 
-// Espacio profundo: reverb FDN de 8 lineas con pre-delay, entrada filtrada (sin barro), modulacion
+// Espacio profundo: reverb FDN de 16 lineas (cola mas densa y suave) con pre-delay, entrada filtrada (sin barro), modulacion
 // y shimmer (octava arriba) que tambien sale por su cuenta, sin depender del nivel de la reverb.
 class SpaceFx
 {
@@ -93,8 +93,9 @@ public:
             const float rp = (float) wp[i] - d;
             const int i0 = (int) std::floor (rp);
             const float fr = rp - (float) i0;
-            const float a = line[i][(size_t) (i0 & mask[i])], b = line[i][(size_t) ((i0 + 1) & mask[i])];
-            const float y = a + (b - a) * fr;
+            const float y0 = line[i][(size_t) ((i0 - 1) & mask[i])], y1 = line[i][(size_t) (i0 & mask[i])],
+                        y2 = line[i][(size_t) ((i0 + 1) & mask[i])], y3 = line[i][(size_t) ((i0 + 2) & mask[i])];
+            const float y = y1 + 0.5f * fr * (y2 - y0 + fr * (2.0f * y0 - 5.0f * y1 + 4.0f * y2 - y3 + fr * (3.0f * (y1 - y2) + y3 - y0)));
             lp[i] = y + (lp[i] - y) * dampS;
             v[i] = lp[i] * gain[i];
         }
@@ -102,16 +103,16 @@ public:
         float oL = 0.0f, oR = 0.0f;
         for (int i = 0; i < N; ++i)
         {
-            oL += v[i] * (((i >> 1) & 1) ? -1.0f : 1.0f) * 0.35f;
-            oR += v[i] * (i < 4 ? 1.0f : -1.0f) * 0.35f;
+            oL += v[i] * (((i >> 1) & 1) ? -1.0f : 1.0f) * 0.25f;
+            oR += v[i] * (i < N / 2 ? 1.0f : -1.0f) * 0.25f;
         }
         for (int h = 1; h < N; h <<= 1)
             for (int i = 0; i < N; i += h * 2)
                 for (int j = i; j < i + h; ++j) { const float x = v[j], y = v[j + h]; v[j] = x + y; v[j + h] = x - y; }
-        const float sc = 0.35355339f;
+        const float sc = 0.25f;
         for (int i = 0; i < N; ++i)
         {
-            const float in = (i < 4 ? dl : dr) * 0.5f + shIn;
+            const float in = (i < N / 2 ? dl : dr) * 0.354f + shIn;
             line[i][(size_t) (wp[i] & mask[i])] = juce::jlimit (-6.0f, 6.0f, v[i] * sc + in);
             ++wp[i];
         }
@@ -126,7 +127,7 @@ public:
     }
 
 private:
-    static constexpr int N = 8;
+    static constexpr int N = 16;
     struct AP { std::vector<float> buf; int idx = 0; };
 
     static float softClip (float x) { return x / (1.0f + 0.3f * std::abs (x)); }
@@ -165,7 +166,7 @@ private:
         return shLp2 - shHp;                    // sin graves ni chirridos
     }
 
-    static constexpr int baseLens[8] = { 1051, 1217, 1409, 1597, 1789, 1993, 2179, 2371 };
+    static constexpr int baseLens[16] = { 1051, 1129, 1217, 1301, 1409, 1493, 1597, 1693, 1789, 1889, 1993, 2087, 2179, 2273, 2371, 2467 };
 
     Params P;
     double sr = 44100.0;

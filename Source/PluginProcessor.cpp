@@ -22,30 +22,30 @@ namespace
 
     const TexPreset texPresets[] = {
         // name            GRAIN(size,dens)  SPACE(room,bright) SHINE(time,air/frag) GRIT(LP/HP,drive/crush)  gran gate rate spr  fb   rev  dly sat gl q r   tone  air  fx
-        { "Ay Muchacha",  {  .50f, .20f,   -.20f, .30f,    .00f, .00f,    -.65f, .10f }, .90f, .00f, 1, .30f, .25f, .70f, .40f, 0, 0, 0, 0, -.25f, .00f, 0, 0.00f, 0.00f, 0.40f },
-        { "Volao",        {  .00f, .00f,    .95f,-.20f,    .30f, .30f,     .00f, .00f }, .50f, .00f, 1, .30f, .20f, 1.0f, .35f, 0, 0, 0, 0, -.15f, .15f, 0, 0.00f, 0.00f, 0.70f },
-        { "Frisao",       { -.60f, .60f,    .20f, .50f,   -.30f,-.90f,     .40f, .20f }, .80f, .00f, 1, .50f, .30f, .60f, .45f, 0, 0, 0, 0,  .30f, .35f, 1, 0.00f, 0.60f, 0.50f, 1 },
-        { "Concho",       { -.30f, .50f,    .00f, .00f,    .00f, .00f,     .00f, .85f }, 1.0f, 1.0f, 2, .25f, .20f, .30f, .30f, 1, 0, 2, 0,  .10f, .00f, 0, 0.60f, 0.00f, 0.00f },
-        { "Cielo",        {  .20f, .60f,    .70f, .95f,    .50f, .98f,     .90f, .00f }, .50f, .00f, 1, .35f, .30f, 1.0f, .35f, 0, 0, 0, 0,  .95f, 1.0f, 1, 0.00f, 0.00f, 0.90f },
-        { "En la cola",   {  .00f, .00f,    .30f, .00f,    .90f,-.40f,    -.30f, .00f }, .50f, .00f, 1, .30f, .35f, .60f, .85f, 0, 0, 0, 0, -.20f, .00f, 1, 0.50f, 0.00f, 0.40f },
-        { "Mangu",        {  .60f,-.40f,    .00f, .30f,    .00f, .00f,     .20f, .60f }, .90f, .50f, 0, .35f, .30f, .40f, .40f, 1, 0, 0, 1,  .00f, .00f, 0, 0.00f, 0.00f, 0.30f, 1 },
-        { "Hielo",        { -.90f, .90f,    .30f, .95f,    .10f, .90f,     .80f,-.35f }, .90f, .00f, 1, .40f, .25f, .90f, .30f, 0, 0, 0, 0,  .90f, 1.0f, 0, 0.00f, 0.30f, 0.70f },
-        { "Aire de qué",  { -.20f, .80f,    .50f, .70f,   -.10f, .90f,     .20f,-.90f }, .60f, .00f, 1, .30f, .20f, 1.0f, .40f, 0, 0, 0, 0,  .50f, .75f, 1, 0.00f, 0.50f, 0.60f },
-        { "Maniatic",     { -.80f, .90f,    .10f, .10f,    .40f,-.50f,     .50f, .98f }, 1.0f, .50f, 2, .60f, .45f, .30f, .30f, 2, 1, 0, 0,  .10f, .00f, 0, 0.80f, 0.00f, 0.00f, 1 },
-        { "Dembow Fuego", {  .00f, .00f,    .20f, .20f,    .50f,-.30f,     .60f, .30f }, .60f, .95f, 0, .25f, .20f, .30f, .45f, 1, 0, 0, 0,  .20f, .05f, 0, 0.00f, 0.70f, 0.00f },
-        { "Perreo Lento", {  .70f,-.70f,    .60f,-.50f,    .70f,-.20f,    -.85f, .30f }, .90f, .40f, 0, .30f, .30f, .70f, .50f, 1, 0, 0, 0, -.70f, .00f, 0, 0.70f, 0.00f, 0.30f },
-        { "Tiguere",      {  .00f, .00f,   -.50f, .50f,    .00f, .00f,     .75f, .55f }, .00f, .00f, 1, .30f, .20f, .50f, .35f, 1, 0, 0, 0,  .40f, .20f, 0, 0.00f, 0.00f, 0.50f },
-        { "Malecon",      { -.20f, .30f,    .55f, .40f,   -.20f,-.90f,     .20f, .00f }, .60f, .00f, 1, .30f, .30f, .85f, .30f, 0, 0, 0, 0,  .20f, .30f, 1, 0.00f, 0.50f, 0.50f },
-        { "Colmado",      {  .00f, .30f,   -.60f, .00f,    .00f, .00f,    -.40f,-.85f }, .70f, .00f, 1, .30f, .20f, .45f, .35f, 1, 0, 0, 0, -.30f, .00f, 0, 0.40f, 0.00f, 0.00f },
-        { "Guagua",       { -.40f, .50f,    .00f, .00f,   -.80f,-.20f,     .20f, .30f }, .70f, .90f, 2, .45f, .25f, .30f, .60f, 0, 0, 2, 0,  .30f, .10f, 0, 0.00f, 0.80f, 0.00f, 1 },
-        { "Jevi",         {  .00f, .00f,    .00f, .00f,    .00f, .00f,    -.55f, .95f }, .00f, .00f, 1, .30f, .20f, .40f, .25f, 2, 0, 0, 0, -.30f, .00f, 0, 0.50f, 0.00f, 0.00f },
-        { "Vaina Loca",   { -.90f, .90f,    .50f, .00f,   -.60f,-.80f,     .60f,-.70f }, 1.0f, .75f, 1, .70f, .45f, .55f, .50f, 2, 1, 0, 1,  .10f, .00f, 1, 0.60f, 0.50f, 0.60f, 1 },
-        { "Bellaqueo",    { -.50f, .40f,    .00f, .30f,   -.30f,-.50f,     .30f, .55f }, .70f, .70f, 1, .35f, .25f, .30f, .45f, 1, 0, 0, 0,  .30f, .20f, 0, 0.00f, 0.40f, 0.40f },
-        { "Madruga",      {  .80f,-.80f,    .95f,-.90f,    .00f, .00f,    -1.0f, .00f }, .70f, .00f, 1, .30f, .35f, 1.0f, .55f, 0, 0, 0, 0, -.95f, .00f, 1, 0.80f, 0.00f, 0.70f },
-        { "Trap Casa",    { -.90f, .90f,    .00f, .00f,    .00f, .00f,     .80f, .50f }, 1.0f, 1.0f, 2, .20f, .15f, .30f, .35f, 1, 0, 2, 0,  .50f, .10f, 0, 0.00f, 0.00f, 0.00f },
-        { "Drill Calle",  { -.50f, .60f,    .20f,-.30f,    .00f, .00f,    -.30f,-.80f }, .90f, .55f, 1, .45f, .35f, .35f, .35f, 2, 1, 0, 1, -.15f, .00f, 0, 0.40f, 0.00f, 0.30f, 1 },
-        { "Neon Miami",   {  .30f, .50f,    .70f, .70f,    .50f, .40f,     .00f, .40f }, .60f, .85f, 1, .30f, .25f, .85f, .55f, 1, 0, 0, 0,  .60f, .60f, 1, 0.00f, 0.60f, 0.80f, 1 },
-        { "Lluvia Slow",  { -.80f,-.60f,    .80f, .00f,    .60f,-.10f,    -.20f,-.55f }, .80f, .00f, 1, .35f, .30f, .90f, .60f, 0, 0, 0, 0, -.25f, .30f, 1, 0.50f, 0.00f, 0.80f },
+        { "Ay Muchacha",  { .50f, .20f, -.20f, .30f, .00f, .00f, -.65f, 0.10f }, .90f, .00f, 1, .30f, .25f, .70f, .40f, 0, 0, 0, 0, -.25f, .00f, 0, 0.40f, 0.00f, 0.60f },
+        { "Volao",        { .00f, .00f, .95f, -.20f, .30f, .30f, .00f, 0.00f }, 1.00f, 0.55f, 1, .30f, .20f, 1.0f, .35f, 0, 0, 0, 0, 0.35f, 0.50f, 0, 0.00f, 0.60f, 0.80f },
+        { "Frisao",       { -.60f, .60f, .20f, .50f, -.30f, -.90f, .40f, 0.20f }, .80f, .00f, 1, .50f, .30f, .60f, .45f, 0, 0, 0, 0,  .30f, .35f, 1, 0.00f, 0.60f, 0.60f, 1 },
+        { "Concho",       { -.30f, .50f, .00f, .00f, .00f, .00f, .00f, 0.85f }, 1.0f, 1.0f, 2, .25f, .20f, .30f, .30f, 1, 0, 2, 0,  .10f, .00f, 0, 0.00f, 0.00f, 0.20f },
+        { "Cielo",        { .20f, .60f, .70f, .95f, .50f, .98f, .90f, 0.00f }, .50f, .00f, 1, .35f, .30f, 1.0f, .35f, 0, 0, 0, 0,  .95f, 1.0f, 1, 0.00f, 0.00f, 0.95f },
+        { "En la cola",   { .00f, .00f, .30f, .00f, .90f, -.40f, -.30f, 0.00f }, 0.10f, .00f, 1, .30f, .35f, 0.40f, 0.90f, 0, 0, 0, 0, -0.10f, .00f, 1, 0.50f, 0.40f, 0.50f },
+        { "Mangu",        { .60f, -.40f, .00f, .30f, .00f, .00f, .20f, 0.45f }, 0.90f, 0.80f, 0, .35f, .30f, 0.20f, .40f, 1, 0, 0, 1, -0.10f, .00f, 0, 0.00f, 0.50f, 0.30f, 1 },
+        { "Hielo",        { -.90f, .90f, .30f, .95f, .10f, .90f, .80f, 0.10f }, .90f, .00f, 1, .40f, .25f, .90f, .30f, 0, 0, 0, 0,  .90f, 1.0f, 0, 0.00f, 0.30f, 0.80f },
+        { "Aire de qué",  { -.20f, .80f, .50f, .70f, -.10f, .90f, .20f, 0.15f }, 0.30f, 0.00f, 1, .30f, .20f, 1.00f, .40f, 0, 0, 0, 0, 0.70f, 0.90f, 1, 0.00f, 0.50f, 0.70f },
+        { "Maniatic",     { -.80f, .90f, .10f, .10f, .40f, -.50f, .50f, 0.50f }, 1.0f, .50f, 2, .60f, .45f, .30f, .30f, 1, 1, 0, 0,  .10f, .00f, 0, 0.80f, 0.00f, 0.10f, 1 },
+        { "Dembow Fuego", { .00f, .00f, .20f, .20f, .50f, -.30f, .60f, 0.30f }, .60f, .95f, 0, .25f, .20f, .30f, .45f, 0, 0, 0, 0,  .20f, .05f, 0, 0.00f, 0.70f, 0.20f },
+        { "Perreo Lento", { .70f, -.70f, .60f, -.50f, .70f, -.20f, -.85f, 0.20f }, 0.50f, 0.60f, 0, .30f, .30f, 0.40f, .50f, 0, 0, 0, 0, -0.50f, .00f, 0, 0.70f, 0.00f, 0.50f },
+        { "Tiguere",      { .00f, .00f, -.50f, .50f, .00f, .00f, .75f, 0.55f }, .00f, .00f, 1, .30f, .20f, .50f, .35f, 1, 0, 0, 0,  .40f, .20f, 0, 0.00f, 0.00f, 0.50f },
+        { "Malecon",      { -.20f, .30f, .55f, .40f, -.20f, -.90f, .20f, 0.00f }, .60f, .00f, 1, .30f, .30f, .85f, .30f, 0, 0, 0, 0,  .20f, .30f, 1, 0.30f, 0.50f, 0.70f },
+        { "Colmado",      { .00f, .30f, -.60f, .00f, .00f, .00f, -.40f, -0.30f }, 0.40f, 0.60f, 2, .30f, .20f, 0.20f, .35f, 1, 0, 0, 0, -0.55f, .00f, 0, 0.40f, 0.50f, 0.10f },
+        { "Guagua",       { -.40f, .50f, .00f, .00f, -.80f, -.20f, .20f, 0.20f }, .70f, .90f, 2, .45f, .25f, .30f, .60f, 0, 0, 2, 0,  .30f, .10f, 0, 0.00f, 0.80f, 0.30f, 1 },
+        { "Jevi",         { .00f, .00f, .00f, .00f, .00f, .00f, -.55f, 0.95f }, .00f, .00f, 1, .30f, .20f, .40f, .25f, 2, 0, 0, 0, -.30f, .00f, 0, 0.50f, 0.00f, 0.10f },
+        { "Vaina Loca",   { -.90f, .90f, .50f, .00f, -.60f, -.80f, .60f, 0.10f }, 1.0f, .75f, 1, .70f, .45f, .55f, .50f, 0, 1, 0, 1,  .10f, .00f, 1, 0.60f, 0.50f, 0.70f, 1 },
+        { "Bellaqueo",    { -.50f, .40f, .00f, .30f, -.30f, -.50f, .30f, 0.35f }, .70f, .70f, 1, .35f, .25f, .30f, .45f, 0, 0, 0, 0,  .30f, .20f, 0, 0.40f, 0.40f, 0.50f },
+        { "Madruga",      { .80f, -.80f, .95f, -.90f, .00f, .00f, -1.0f, 0.00f }, 0.90f, .00f, 1, .30f, .35f, 1.00f, .55f, 0, 0, 0, 0, -0.95f, .00f, 1, 0.90f, 0.00f, 0.80f },
+        { "Trap Casa",    { -.90f, .90f, .00f, .00f, .00f, .00f, .80f, 0.50f }, 1.0f, 1.0f, 2, .20f, .15f, .30f, .35f, 1, 0, 2, 0,  .50f, .10f, 0, 0.00f, 0.00f, 0.10f },
+        { "Drill Calle",  { -.50f, .60f, .20f, -.30f, .00f, .00f, -.30f, 0.10f }, 1.00f, .55f, 1, 0.80f, .35f, 0.20f, .35f, 0, 1, 0, 1, 0.35f, 0.40f, 0, 0.40f, 0.00f, 0.10f, 1 },
+        { "Neon Miami",   { .30f, .50f, .70f, .70f, .50f, .40f, .00f, 0.40f }, .60f, .85f, 1, .30f, .25f, .85f, .55f, 0, 0, 0, 0,  .60f, .60f, 1, 0.00f, 0.60f, 0.90f, 1 },
+        { "Lluvia Slow",  { -.80f, -.60f, .80f, .00f, .60f, -.10f, -.20f, 0.00f }, 0.20f, .00f, 1, .35f, .30f, 0.70f, 0.85f, 0, 0, 0, 0, -0.60f, .30f, 1, 0.50f, 0.00f, 0.90f },
     };
 }
 
@@ -109,10 +109,12 @@ juce::AudioProcessorValueTreeState::ParameterLayout OdStartProcessor::createLayo
 
     B ("scon", "Sidechain On", true);
     l.add (std::make_unique<AudioParameterChoice> (ParameterID { "mode", 2 }, "Trigger",
-            StringArray { "SYNC", "AUDIO" }, 0));
+            StringArray { "SYNC", "AUDIO", "MIDI" }, 0));
     C ("length", "Length", StringArray { "1/8", "1/4", "1/2", "1/1" }, 1);
     C ("shape", "Shape", StringArray { "Linear", "Ease In", "Ease Out", "S-Curve", "Punch", "Pump", "Smooth", "Gate",
-                                       "Dip", "Bounce", "Step", "Swell", "Pluck", "Stairs", "Wobble", "PA LA DISCO" },
+                                       "Dip", "Bounce", "Step", "Swell", "Pluck", "Stairs", "Wobble", "PA LA DISCO",
+                                       "Soft Rise", "Late S", "Hard S", "Rise Hold", "Bump", "Drop", "Dip U", "Slow Peak",
+                                       "Ease", "Soft S2", "Steep S", "Plateau", "Pulse", "Fall", "Duck Back", "Wave Rise" },
        discoShape);
     F ("mix", "Mix", 0.0f, 1.0f, 0.001f, 1.0f);
     F ("depth", "Depth", 0.0f, 1.0f, 0.001f, 1.0f);
@@ -240,6 +242,23 @@ float OdStartProcessor::curveShape (int shape, float x)
         case 13: { const float s = x * 4.0f; const float fl = std::floor (s); return (fl + smooth (s - fl)) / 4.0f; }
         case 14: return juce::jlimit (0.0f, 1.0f, x + 0.18f * std::sin (4.0f * juce::MathConstants<float>::pi * x) * (1.0f - x));
         case 15: return evalNodes (discoNodes(), x);
+        // ---- banco 2: formas estilo Kickstart (y=1 sin bajada de volumen, y=0 volumen al minimo)
+        case 16: return std::pow (x, 0.55f);
+        case 17: return smooth (juce::jlimit (0.0f, 1.0f, (x - 0.10f) / 0.70f));
+        case 18: return smooth (juce::jlimit (0.0f, 1.0f, (x - 0.22f) / 0.38f));
+        case 19: return smooth (juce::jlimit (0.0f, 1.0f, x / 0.55f));
+        case 20: return 0.12f + 0.88f * std::pow (std::max (0.0f, std::sin (juce::MathConstants<float>::pi * x)), 1.5f);
+        case 21: return 1.0f - smooth (juce::jlimit (0.0f, 1.0f, x / 0.30f));
+        case 22: return 1.0f - std::pow (std::max (0.0f, std::sin (juce::MathConstants<float>::pi * x)), 0.8f);
+        case 23: return x * x * x * x;
+        case 24: return std::pow (smooth (x), 0.8f);
+        case 25: return std::pow (smooth (juce::jlimit (0.0f, 1.0f, (x - 0.05f) / 0.9f)), 1.3f);
+        case 26: return smooth (juce::jlimit (0.0f, 1.0f, (x - 0.35f) / 0.15f));
+        case 27: return smooth (juce::jlimit (0.0f, 1.0f, x / 0.25f));
+        case 28: { const float d = (x - 0.5f) / 0.12f; return 0.10f + 0.90f * std::exp (-d * d); }
+        case 29: return 1.0f - std::pow (x, 0.8f);
+        case 30: { const float d = (x - 0.30f) / 0.15f; return 1.0f - 0.9f * std::exp (-d * d); }
+        case 31: return juce::jlimit (0.0f, 1.0f, smooth (x) + 0.12f * std::sin (3.0f * juce::MathConstants<float>::pi * x) * (1.0f - x));
         default: return x;
     }
 }
@@ -626,8 +645,14 @@ void OdStartProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     for (auto& w : waveMax) w.store (0.0f);
 }
 
-void OdStartProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
+void OdStartProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
 {
+    // notas MIDI que disparan la curva (modo MIDI)
+    numMidiHits = 0;
+    for (const auto meta : midi)
+        if (meta.getMessage().isNoteOn() && numMidiHits < (int) midiHits.size())
+            midiHits[(size_t) numMidiHits++] = meta.samplePosition;
+
     juce::ScopedNoDenormals noDenormals;
     const int numSamples = buffer.getNumSamples();
     auto main = getBusBuffer (buffer, true, 0);
@@ -836,6 +861,13 @@ void OdStartProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
                 freePos += 1.0;
                 if (freePos >= lenSamples) freePos -= lenSamples;
             }
+        }
+        else if (mode == 2)   // MIDI: cada nota nueva reinicia la curva (sin cambiar el audio)
+        {
+            for (int h = 0; h < numMidiHits; ++h)
+                if (midiHits[(size_t) h] == i) runPos = 0.0;
+            phase = (float) juce::jmin (1.0, runPos / lenSamples);
+            runPos = juce::jmin (runPos + 1.0, 1.0e12);
         }
         else           // AUDIO
         {

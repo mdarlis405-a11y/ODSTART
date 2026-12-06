@@ -527,7 +527,7 @@ void ShapePanel::paint (juce::Graphics& g)
         g.fillEllipse (ix + 16.5f, iy + 4.0f, 3.0f, 3.0f);                      // agujero
     }
 
-    // flechas pequenas
+    // flechas
     for (int k = 0; k < 2; ++k)
     {
         auto b = (k == 0 ? prevRect : nextRect).toFloat();
@@ -538,15 +538,16 @@ void ShapePanel::paint (juce::Graphics& g)
         const auto c = b.getCentre();
         const float dir = (k == 0) ? -1.0f : 1.0f;
         juce::Path ch;
-        ch.startNewSubPath (c.x - dir * 3.0f, c.y - 7.0f);
+        const float sz = 7.0f;
+        ch.startNewSubPath (c.x - dir * 3.0f, c.y - sz);
         ch.lineTo (c.x + dir * 3.0f, c.y);
-        ch.lineTo (c.x - dir * 3.0f, c.y + 7.0f);
+        ch.lineTo (c.x - dir * 3.0f, c.y + sz);
         g.setColour (Theme::accent);
         g.strokePath (ch, juce::PathStrokeType (2.4f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
     }
 
     const juce::String label = presetName.isNotEmpty() ? presetName.toUpperCase()
-                                                       : (custom ? juce::String ("CUSTOM") : names[selected].toUpperCase());
+                                                       : (custom ? juce::String ("CUSTOM") : names[juce::jlimit (0, names.size() - 1, selected)].toUpperCase());
     g.setFont (boldFont (14.0f));
     g.setColour (Theme::accent2.withAlpha (0.25f));
     g.drawText (label, nameRect.expanded (1, 1), juce::Justification::centred);
@@ -555,8 +556,9 @@ void ShapePanel::paint (juce::Graphics& g)
 
     for (int i = 0; i < 16; ++i)
     {
+        const int shapeIdx = gridShapes[i];
         auto cell = cellRects[i].toFloat();
-        const bool on = (! custom && presetName.isEmpty() && i == selected);
+        const bool on = (! custom && presetName.isEmpty() && shapeIdx == selected);
         neonFill (g, cell, 9.0f, on, Theme::sidechain);
 
         auto ic = cell.reduced (14.0f, 11.0f);
@@ -565,7 +567,7 @@ void ShapePanel::paint (juce::Graphics& g)
         {
             const float x = (float) s / 32.0f;
             const float px = ic.getX() + x * ic.getWidth();
-            const float py = ic.getBottom() - OdStartProcessor::curveShape (i, x) * ic.getHeight();
+            const float py = ic.getBottom() - OdStartProcessor::curveShape (shapeIdx, x) * ic.getHeight();
             if (s == 0) p.startNewSubPath (px, py); else p.lineTo (px, py);
         }
         g.setColour (on ? juce::Colours::white : Theme::dim.brighter (0.3f));
@@ -582,7 +584,7 @@ void ShapePanel::mouseDown (const juce::MouseEvent& e)
     if (nextRect.contains (pt)) { step (1); return; }
     if (nameRect.contains (pt)) { showPresetMenu (nameRect); return; }
     for (int i = 0; i < 16; ++i)
-        if (cellRects[i].contains (pt)) { setShape (i); return; }
+        if (cellRects[i].contains (pt)) { setShape (gridShapes[i]); return; }
 }
 
 // ------------------------------------------------------------------ CurveView (editable)
@@ -944,7 +946,7 @@ void KeyBadge::paint (juce::Graphics& g)
 MainPanel::MainPanel (OdStartProcessor& p)
     : proc (p), curve (p, 0, false),
       lengthPills (p.apvts, "length", juce::StringArray { "1/8", "1/4", "1/2", "1/1" }),
-      modePills   (p.apvts, "mode",   juce::StringArray { "SYNC", "AUDIO" }),
+      modePills   (p.apvts, "mode",   juce::StringArray { "SYNC", "AUDIO", "MIDI" }),
       keyBadge (p), shapePanel (p),
       texLed (*p.apvts.getParameter ("texture"), [this] (float v) { texBtn.setLed (v > 0.5f); }, nullptr)
 {
@@ -1044,7 +1046,7 @@ void MainPanel::resized()
 
     auto topRow = r.removeFromTop (38);
     lengthPills.setBounds (topRow.removeFromLeft (250));
-    modePills.setBounds (topRow.removeFromRight (170));
+    modePills.setBounds (topRow.removeFromRight (236));
     topRow.removeFromRight (14);
     keyBadge.setBounds (topRow.removeFromRight (110));
     r.removeFromTop (10);
